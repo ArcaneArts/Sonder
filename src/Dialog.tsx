@@ -1,31 +1,122 @@
-import * as Dialog from '@radix-ui/react-dialog';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { X } from 'lucide-react';
+import * as Dialog from "@radix-ui/react-dialog";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { X } from "lucide-react";
 
-export function Sheet({ title, close, children }: { title: string; close: () => void; children: ReactNode }) {
+export function Sheet({
+  title,
+  close,
+  children,
+}: {
+  title: string;
+  close: () => void;
+  children: ReactNode;
+}) {
   const start = useRef<number | null>(null);
   const [inset, setInset] = useState(0);
   useEffect(() => {
     const viewport = window.visualViewport;
-    function resize() { setInset(viewport ? Math.max(0, innerHeight - viewport.height - viewport.offsetTop) : 0); }
-    resize(); viewport?.addEventListener('resize', resize);
-    return () => viewport?.removeEventListener('resize', resize);
+    function resize() {
+      setInset(
+        viewport
+          ? Math.max(0, innerHeight - viewport.height - viewport.offsetTop)
+          : 0,
+      );
+    }
+    resize();
+    viewport?.addEventListener("resize", resize);
+    return () => viewport?.removeEventListener("resize", resize);
   }, []);
-  return <Dialog.Root open onOpenChange={open => { if (!open) close(); }}>
-    <Dialog.Portal><Dialog.Overlay className="backdrop"/><Dialog.Content aria-describedby={undefined} className="dialog" style={{'--keyboard': inset + 'px'} as React.CSSProperties}
-      onTouchStart={e => { start.current = e.currentTarget.scrollTop === 0 ? e.touches[0].clientY : null; }}
-      onTouchEnd={e => { if (innerWidth < 640 && start.current !== null && e.changedTouches[0].clientY - start.current > 90) close(); }}>
-      <header><Dialog.Title>{title}</Dialog.Title><Dialog.Close aria-label="Close"><X size={18}/></Dialog.Close></header>{children}
-    </Dialog.Content></Dialog.Portal></Dialog.Root>;
+  return (
+    <Dialog.Root
+      open
+      onOpenChange={(open) => {
+        if (!open) close();
+      }}
+    >
+      <Dialog.Portal>
+        <Dialog.Overlay className="backdrop" />
+        <Dialog.Content
+          aria-describedby={undefined}
+          className="dialog"
+          style={{ "--keyboard": inset + "px" } as React.CSSProperties}
+          onTouchStart={(e) => {
+            start.current =
+              e.currentTarget.scrollTop === 0 ? e.touches[0].clientY : null;
+          }}
+          onTouchEnd={(e) => {
+            if (
+              innerWidth < 640 &&
+              start.current !== null &&
+              e.changedTouches[0].clientY - start.current > 90
+            )
+              close();
+          }}
+        >
+          <header>
+            <Dialog.Title>{title}</Dialog.Title>
+            <Dialog.Close aria-label="Close">
+              <X size={18} />
+            </Dialog.Close>
+          </header>
+          {children}
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
 }
-export function NameDialog({ title, label, initial = '', action, submit, close }: {
-  title: string; label: string; initial?: string; action: string; submit: (value: string) => Promise<void>; close: () => void;
+export function NameDialog({
+  title,
+  label,
+  initial = "",
+  action,
+  submit,
+  close,
+}: {
+  title: string;
+  label: string;
+  initial?: string;
+  action: string;
+  submit: (value: string) => Promise<void>;
+  close: () => void;
 }) {
-  const [value, setValue] = useState(initial), [error, setError] = useState(''), [busy, setBusy] = useState(false);
-  return <Sheet title={title} close={close}><form onSubmit={async e => {
-    e.preventDefault(); if (busy) return; setBusy(true);
-    try { await submit(value); close(); } catch (e) { setError(String(e)); setBusy(false); }
-  }}><label>{label}<input autoFocus required value={value} onChange={e => setValue(e.target.value)}/></label>
-    {error && <p role="alert">{error}</p>}<footer><button type="button" onClick={close}>Cancel</button><button className="primary" disabled={busy}>{action}</button></footer>
-  </form></Sheet>;
+  const [value, setValue] = useState(initial),
+    [error, setError] = useState(""),
+    [busy, setBusy] = useState(false);
+  return (
+    <Sheet title={title} close={close}>
+      <form
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (busy) return;
+          setBusy(true);
+          try {
+            await submit(value);
+            close();
+          } catch (e) {
+            setError(String(e));
+            setBusy(false);
+          }
+        }}
+      >
+        <label>
+          {label}
+          <input
+            autoFocus
+            required
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+          />
+        </label>
+        {error && <p role="alert">{error}</p>}
+        <footer>
+          <button type="button" onClick={close}>
+            Cancel
+          </button>
+          <button className="primary" disabled={busy}>
+            {action}
+          </button>
+        </footer>
+      </form>
+    </Sheet>
+  );
 }
