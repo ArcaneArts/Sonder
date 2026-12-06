@@ -1,3 +1,4 @@
+import { revisionDirectory, RevisionWriter } from "./revisions";
 import { z } from "zod";
 import {
   activitySchema,
@@ -19,6 +20,7 @@ import {
 } from "./projects";
 const schema = z.object({
   batch: z.string(),
+  savedAt: z.number().optional(),
   path: z.string(),
   doc: z.string(),
   base: z.string(),
@@ -104,6 +106,8 @@ export async function observeText(p: Project, id: string, body: string) {
 }
 export class Draft {
   private base: string;
+  private versions = new RevisionWriter();
+  private savedAt = 0;
   private batch: string = crypto.randomUUID();
   private events: Activity[] = [];
   private revision = 0;
@@ -132,9 +136,11 @@ export class Draft {
     this.notes = d.notes;
     this.events = d.events;
     this.batch = d.batch;
+    this.savedAt = d.savedAt ?? Date.now();
     this.revision++;
   }
   edit(text: string, notes: Note[], event: Activity | null) {
+    if (!this.savedAt) this.savedAt = Date.now();
     this.body = text;
     this.notes = notes;
     if (event) this.events.push(event);
@@ -157,6 +163,7 @@ export class Draft {
       key(this.project.root, this.item.id),
       JSON.stringify({
         batch: this.batch,
+        savedAt: this.savedAt,
         path: this.item.path,
         doc: this.item.id,
         base: this.base,
@@ -196,6 +203,12 @@ export class Draft {
               ".",
           );
         }
+        await this.versions.record(
+          revisionDirectory(this.project.root, this.item.id),
+          this.base,
+          body,
+          this.savedAt + "-" + batch,
+        );
         if (events.length) await persistEvents(this.project, events);
         await putNotes(this.project, this.item.id, notes);
         await rememberText(this.project, this.item.id, body, batch);
@@ -204,6 +217,7 @@ export class Draft {
         this.base = body;
         this.events.splice(0, events.length);
         this.batch = crypto.randomUUID();
+        this.savedAt = this.saved === this.revision ? 0 : Date.now();
         if (this.saved === this.revision) {
           localStorage.removeItem(key(this.project.root, this.item.id));
           this.status("Saved");

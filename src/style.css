@@ -1059,3 +1059,37 @@ blockquote {
     white-space: nowrap;
   }
 }
+
+.dialog:has(.revision-compare) {
+  width: min(800px, 92vw);
+}
+.revision-compare {
+  display: grid;
+  gap: 14px;
+}
+.revision-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.7;
+}
+.revision-compare ins {
+  background: color-mix(in srgb, #38b876 24%, transparent);
+  text-decoration: underline;
+}
+.revision-compare del {
+  background: color-mix(in srgb, #ed6974 24%, transparent);
+}
+@media (max-width: 639px) {
+  .dialog:has(.revision-compare) {
+    width: 100%;
+  }
+}
+
+.diff-context {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.diff-gap {
+  color: var(--muted);
+}

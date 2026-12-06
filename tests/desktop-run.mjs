@@ -139,6 +139,7 @@ try {
   run(fixture, "fixture");
   run(fixture, "set-preferences", 1920);
   run(fixture, "restore-preferences", 390);
+  run(fixture, "diff", 390);
   const long = join(fixture, "Long draft");
   await mkdir(long);
   await writeFile(

@@ -224,6 +224,20 @@
       destination.dispatchEvent(new Event("change", { bubbles: true }));
       await click("Move", sheet());
       await wait(() => !sheet(), "move complete");
+      await click("Compare edits");
+      const oldest = await wait(
+        () => sheet()?.querySelector("select"),
+        "portable revisions",
+      );
+      oldest.selectedIndex = oldest.options.length - 1;
+      oldest.dispatchEvent(new Event("change", { bubbles: true }));
+      await wait(
+        () =>
+          sheet()?.querySelector(".revision-text ins")?.textContent ===
+          "**" + text + "**",
+        "history after project copy, rename and move",
+      );
+      await click("Close", sheet());
       await click("Search");
       await input("input[type=search]", "motif");
       await wait(
@@ -307,6 +321,45 @@
       );
       localStorage.removeItem("journey-project");
       sessionStorage.removeItem("journey-reload");
+      await emit("passed");
+      return;
+    }
+    if (window.journeyPhase === "diff") {
+      await click("A");
+      await click("Markdown source");
+      await input("textarea.source", "A quiet sea.");
+      await click("Compare edits");
+      await wait(
+        () => sheet()?.querySelector(".revision-text ins"),
+        "first saved change",
+      );
+      await click("Close", sheet());
+      await input("textarea.source", "A restless sea.");
+      await click("Compare edits");
+      const change = (selector) =>
+        sheet()?.querySelector(".revision-text " + selector)?.textContent;
+      await wait(
+        () => change("del") === "quiet" && change("ins") === "restless",
+        "word replacement",
+      );
+      const [from, to] = sheet().querySelectorAll("select");
+      from.selectedIndex = from.options.length - 1;
+      from.dispatchEvent(new Event("change", { bubbles: true }));
+      to.value = from.options[1].value;
+      to.dispatchEvent(new Event("change", { bubbles: true }));
+      await wait(
+        () =>
+          sheet()
+            ?.querySelector(".revision-text")
+            ?.textContent.includes("quiet") &&
+          !sheet()
+            ?.querySelector(".revision-text")
+            ?.textContent.includes("restless"),
+        "two historical saves",
+      );
+      await click("Close", sheet());
+      if (document.querySelector("textarea.source").value !== "A restless sea.")
+        throw Error("Comparison changed draft");
       await emit("passed");
       return;
     }

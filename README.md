@@ -2,6 +2,8 @@
 
 Sonder is an offline writing studio for macOS and iOS. Create a project, open a chapter, and start typing. Click or tap the chapter title to rename its Markdown file. Select a passage to highlight it, tag it or leave a note. The gutter marker leads back to the note. Search covers one project or the whole library. Stats shows drafting pace, revision churn and writing history.
 
+Open **Compare edits** in the chapter toolbar to compare two saved versions or an earlier version with the current draft. Sonder records text-changing saves from your first edit onward, including Markdown formatting. Revision history travels with the project in `.sonder/revisions`.
+
 ## Run
 
 Use Node 24+, npm, Rust 1.95 and Xcode. Install dependencies with `npm ci`. Build-time dependencies require network access on the first installation. Packaged apps include their editor, icons, charts and SQLite engine.

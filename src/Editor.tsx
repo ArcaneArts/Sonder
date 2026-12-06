@@ -20,11 +20,13 @@ import {
   Pencil,
   Eye,
   Code2,
+  History,
 } from "lucide-react";
 import { NameDialog, Sheet } from "./Dialog";
 import { WritingSession, words, type Kind, type EditRange } from "./activity";
 import { anchor, recover, remap } from "./anchors";
 import { ScrollMaterial, SheetFooter } from "./ScrollMaterial";
+import { CompareEdits } from "./CompareEdits";
 import { Draft } from "./drafts";
 import { chapterTitle, type Note } from "./projects";
 
@@ -397,6 +399,9 @@ export function Manuscript({
             <Pencil />
           </button>
         </h1>
+        {dialog === "compare" && (
+          <CompareEdits draft={draft} close={() => setDialog("")} />
+        )}
         {dialog === "rename" && (
           <NameDialog
             title="Rename chapter"
@@ -437,6 +442,13 @@ export function Manuscript({
               })}
             </>
           )}
+          <button
+            title="Compare edits"
+            aria-label="Compare edits"
+            onClick={() => setDialog("compare")}
+          >
+            <History />
+          </button>
           <button
             title="Add note"
             aria-label="Add note"
