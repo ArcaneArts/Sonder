@@ -2,12 +2,13 @@ import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BookOpen, Feather, FolderPlus } from 'lucide-react';
 import { entries, filename, library, mkdir, read, write } from './files';
+import { NameDialog } from './Dialog';
 import './style.css';
 
 let pending = Promise.resolve();
 function App() {
   const [projects, setProjects] = useState<string[]>([]);
-  const [name, setName] = useState('');
+  const [creating, setCreating] = useState(false);
   const [project, setProject] = useState('');
   const [body, setBody] = useState('');
   const [status, setStatus] = useState('');
@@ -25,12 +26,12 @@ function App() {
       if (current && paths.includes(current)) await openProject(current);
     })().catch(e => setStatus(String(e)));
   }, []);
-  async function create() {
+  async function create(name: string) {
     const root = await library(), title = filename(name);
     if ((await entries(root)).some(e => e.name.toLowerCase() === title.toLowerCase())) throw Error('That project already exists.');
     const path = root + '/' + title;
     await mkdir(path); await write(path + '/Chapter 1.md', '');
-    setProjects(p => [...p, path]); setName(''); await openProject(path);
+    setProjects(p => [...p, path]); await openProject(path);
   }
   function edit(value: string) {
     setBody(value); setStatus('Saving…');
@@ -39,7 +40,8 @@ function App() {
     void job.then(() => setStatus('Saved')).catch(() => {});
   }
   return <main><aside><h2><Feather/> Sonder</h2><h3>Projects</h3>{projects.map(p => <button key={p} onClick={() => void openProject(p).catch(e => setStatus(String(e)))}><BookOpen/>{p.split('/').pop()}</button>)}
-    <form onSubmit={e => { e.preventDefault(); void create().catch(e => setStatus(String(e))); }}><input aria-label="Project name" placeholder="Project name" value={name} onChange={e => setName(e.target.value)}/><button><FolderPlus/>Create project</button></form></aside>
+    <button onClick={() => setCreating(true)}><FolderPlus/>New project</button>
+    {creating && <NameDialog title="New project" label="Project name" action="Create project" submit={create} close={() => setCreating(false)}/>}</aside>
     <section>{project ? <><small>{project.split('/').pop()}</small><h1>Chapter 1</h1><textarea aria-label="Chapter text" value={body} onChange={e => edit(e.target.value)}/></> : <h1>Your writing desk</h1>}<output>{status}</output></section></main>;
 }
 createRoot(document.getElementById('root')!).render(<App/>);

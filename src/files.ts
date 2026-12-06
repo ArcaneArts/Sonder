@@ -9,8 +9,11 @@ export async function library() {
   return path;
 }
 const directory = Directory.Documents;
-export function mkdir(path: string) {
-  return isTauri() ? fs.mkdir(path, { recursive: true }) : Filesystem.mkdir({ path, directory, recursive: true });
+export async function mkdir(path: string) {
+  if (isTauri()) return fs.mkdir(path, { recursive: true });
+  try { await Filesystem.mkdir({ path, directory, recursive: true }); } catch (error) {
+    if ((await Filesystem.stat({ path, directory })).type !== 'directory') throw error;
+  }
 }
 export async function entries(path: string) {
   if (isTauri()) return (await fs.readDir(path)).map(f => ({ name: f.name, folder: f.isDirectory }));
