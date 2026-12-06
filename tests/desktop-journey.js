@@ -53,7 +53,86 @@
   const editor = () => document.querySelector(".tiptap");
   const text = "The shore remembers.";
   try {
-    const saved = localStorage.getItem("journey-project");
+    if (window.journeyPhase === "material") {
+      await wait(
+        () => document.querySelector(".workspace-bar"),
+        "workspace bar",
+      );
+      const surface = document.querySelector(".content"),
+        body = document.querySelector(".scroll-body"),
+        bar = document.querySelector(".workspace-bar"),
+        tabs = document.querySelector(".mobile-nav");
+      const pattern = document.createElement("div");
+      pattern.style.cssText =
+        "height:2600px;background:repeating-linear-gradient(90deg,transparent 0px 2px,#fffc 2px 4px),repeating-linear-gradient(90deg,#154782 0px 55px,#b55223 55px 110px)";
+      // Background WKWebViews can defer delivery of programmatic scroll events.
+      // Use the actual scroll offset and send the same event as a wheel/drag.
+      const scroll = (element, position) => {
+        element.scrollTop = position;
+        element.dispatchEvent(new Event("scroll"));
+      };
+      body.append(pattern);
+      scroll(surface, 1000);
+      await wait(
+        () =>
+          surface.dataset.top === "true" && surface.dataset.bottom === "true",
+        "both scroll edges",
+      );
+      if (
+        getComputedStyle(bar.querySelector(".scroll-material")).display ===
+          "none" ||
+        getComputedStyle(tabs.querySelector(".scroll-material")).display ===
+          "none"
+      )
+        throw Error("Missing bar material");
+      const checkpoint = (label) =>
+        window.__TAURI_INTERNALS__.invoke("plugin:event|emit", {
+          event: "journey-progress",
+          payload: label,
+        });
+      await checkpoint("material-dark");
+      await delay(800);
+      document.documentElement.dataset.theme = "light";
+      await checkpoint("material-light");
+      await delay(800);
+      scroll(surface, 0);
+      await wait(() => surface.dataset.top === "false", "top at rest");
+      scroll(surface, surface.scrollHeight);
+      await wait(() => surface.dataset.bottom === "false", "bottom at rest");
+      pattern.remove();
+      await click("Projects");
+      await click("New project");
+      const panel = sheet();
+      await wait(
+        () => panel.dataset.top === "false" && panel.dataset.bottom === "false",
+        "short sheet",
+      );
+      panel
+        .querySelector("form")
+        .insertBefore(pattern, panel.querySelector("footer"));
+      await wait(
+        () => panel.dataset.top === "false" && panel.dataset.bottom === "true",
+        "long sheet at start",
+      );
+      scroll(panel, 500);
+      await wait(
+        () => panel.dataset.top === "true" && panel.dataset.bottom === "true",
+        "scrolling both sheet edges",
+      );
+      await checkpoint("sheet-light");
+      await delay(800);
+      document.documentElement.dataset.theme = "dark";
+      await checkpoint("sheet-dark");
+      await delay(800);
+      scroll(panel, panel.scrollHeight);
+      await wait(
+        () => panel.dataset.bottom === "false" && panel.dataset.top === "true",
+        "long sheet at end",
+      );
+      await click("Cancel", panel);
+      await emit("passed");
+      return;
+    }
     if (window.journeyPhase === "reopen") {
       await wait(
         () => document.querySelector(".file-row"),
@@ -76,8 +155,20 @@
         "reopened activity",
       );
       await click("Write");
-      await click("Actions for Tides.md");
-      await name("Rename", "Shore.md", "Save");
+      await click("Rename chapter");
+      const field = sheet().querySelector("input");
+      if (
+        field.value !== "Tides" ||
+        field.selectionStart !== 0 ||
+        field.selectionEnd !== 5
+      )
+        throw Error("Chapter title selection");
+      await input("[role=dialog] input", "Shore");
+      await click("Rename", sheet());
+      await wait(
+        () => document.querySelector("h1")?.textContent === "Shore",
+        "renamed heading",
+      );
       await click("Actions for Shore.md");
       await click("Move");
       const destination = sheet().querySelector("select");
@@ -185,6 +276,22 @@
           () => value(label) === expected,
           label + " expected " + expected,
         );
+      const chart = document.querySelector(".calendar").closest("article");
+      for (const width of [216, 260, 367, 480]) {
+        chart.style.width = width + "px";
+        const last = chart
+            .querySelector(".calendar button:last-child")
+            .getBoundingClientRect(),
+          bounds = chart.getBoundingClientRect();
+        if (
+          chart.scrollWidth > chart.clientWidth + 1 ||
+          chart.scrollHeight > chart.clientHeight + 1 ||
+          last.right > bounds.right ||
+          getComputedStyle(chart).overflow === "auto"
+        )
+          throw Error("Calendar overflow at " + width + "px");
+      }
+      chart.style.removeProperty("width");
       await click("Filter statistics");
       const sel = document.querySelector(
         'select[aria-label="Statistics project"]',

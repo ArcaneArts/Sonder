@@ -1,3 +1,4 @@
+import { SheetFooter } from "./ScrollMaterial";
 import { useEffect, useMemo, useState } from "react";
 import { Activity as Pulse, ArrowUpRight, X } from "lucide-react";
 import { Sheet } from "./Dialog";
@@ -243,11 +244,11 @@ export function Stats({ projects }: { projects: Project[] }) {
               </button>
             )}
           </div>
-          <footer>
+          <SheetFooter>
             <button className="primary" onClick={() => setFilterOpen(false)}>
               Done
             </button>
-          </footer>
+          </SheetFooter>
         </Sheet>
       )}
       {error && <p role="alert">{error}</p>}

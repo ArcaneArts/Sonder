@@ -27,6 +27,16 @@ export const parent = (path: string) => path.split("/").slice(0, -1).join("/");
 export const inside = (folder: string, name: string) =>
   folder ? folder + "/" + name : name;
 export const editable = (path: string) => /\.(md|markdown|txt)$/i.test(path);
+export function chapterTitle(path: string) {
+  return disk.leaf(path).replace(/\.(md|markdown|txt)$/i, "");
+}
+export function chapterFilename(path: string, value: string) {
+  const title = disk.filename(value);
+  const extension = path.slice(path.lastIndexOf("."));
+  return title.toLowerCase().endsWith(extension.toLowerCase())
+    ? title
+    : title + extension;
+}
 const manifest = (root: string) => root + "/.sonder/project.json";
 const persist = (p: Project) => disk.write(manifest(p.root), json(p.meta));
 async function scan(
@@ -89,10 +99,11 @@ export async function openProject(
   if (dirty) await persist(project);
   return project;
 }
-export async function available(root: string, name: string) {
+export async function available(root: string, name: string, except?: string) {
   if (
     (await disk.entries(root)).some(
       (e) =>
+        e.name !== except &&
         e.name.normalize().toLowerCase() === name.normalize().toLowerCase(),
     )
   )
@@ -153,7 +164,11 @@ export async function relocate(
   const target = inside(folder, name);
   if (item.path === target) return p;
   if (trash) await disk.mkdir(location(p, folder));
-  await available(inside(p.root, folder).replace(/\/$/, ""), name);
+  await available(
+    inside(p.root, folder).replace(/\/$/, ""),
+    name,
+    folder === parent(item.path) ? disk.leaf(item.path) : undefined,
+  );
   const journal = location(p, ".sonder/move.json");
   await disk.write(journal, json({ from: item.path, to: target }));
   await disk.move(location(p, item.path), location(p, target));

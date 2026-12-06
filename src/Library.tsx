@@ -1,3 +1,4 @@
+import { SheetFooter } from "./ScrollMaterial";
 import { useState } from "react";
 import {
   ArrowLeft,
@@ -15,6 +16,8 @@ import { NameDialog, Sheet } from "./Dialog";
 import * as disk from "./files";
 import {
   createItem,
+  chapterTitle,
+  chapterFilename,
   createProject,
   editable,
   openProject,
@@ -266,10 +269,21 @@ export function Library({
         <NameDialog
           title="Rename"
           label="Name"
-          initial={disk.leaf(item.path)}
+          initial={
+            !item.folder && editable(item.path)
+              ? chapterTitle(item.path)
+              : disk.leaf(item.path)
+          }
           action="Save"
           close={close}
-          submit={(n) => finishMove(parent(item.path), n)}
+          submit={(n) =>
+            finishMove(
+              parent(item.path),
+              !item.folder && editable(item.path)
+                ? chapterFilename(item.path, n)
+                : n,
+            )
+          }
         />
       )}
       {item && p && dialog === "Move" && (
@@ -290,7 +304,7 @@ export function Library({
                 ))}
             </select>
           </label>
-          <footer>
+          <SheetFooter>
             <button onClick={close}>Cancel</button>
             <button
               className="primary"
@@ -302,7 +316,7 @@ export function Library({
             >
               Move
             </button>
-          </footer>
+          </SheetFooter>
           {error}
         </Sheet>
       )}
@@ -311,7 +325,7 @@ export function Library({
           <p>
             The original will be kept in the project’s .sonder/trash folder.
           </p>
-          <footer>
+          <SheetFooter>
             <button onClick={close}>Cancel</button>
             <button
               onClick={() =>
@@ -325,7 +339,7 @@ export function Library({
               <Trash2 />
               Delete
             </button>
-          </footer>
+          </SheetFooter>
           {error}
         </Sheet>
       )}

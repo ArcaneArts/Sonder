@@ -1,3 +1,8 @@
+import {
+  ScrollMaterial,
+  SheetFooter,
+  useScrollSurface,
+} from "./ScrollMaterial";
 import * as Dialog from "@radix-ui/react-dialog";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { X } from "lucide-react";
@@ -13,6 +18,7 @@ export function Sheet({
   close: () => void;
   children: ReactNode;
 }) {
+  const surface = useScrollSurface<HTMLDivElement>();
   const start = useRef<number | null>(null);
   const [inset, setInset] = useState(0);
   useEffect(() => {
@@ -38,6 +44,7 @@ export function Sheet({
       <Dialog.Portal>
         <Dialog.Overlay className="backdrop" />
         <Dialog.Content
+          ref={surface.ref}
           onPointerDownOutside={(e) => {
             if (deliberate) e.preventDefault();
           }}
@@ -58,13 +65,16 @@ export function Sheet({
               close();
           }}
         >
-          <header>
-            <Dialog.Title>{title}</Dialog.Title>
-            <Dialog.Close aria-label="Close">
-              <X size={18} />
-            </Dialog.Close>
-          </header>
-          {children}
+          <div className="sheet-inner">
+            <header className="sheet-heading">
+              <ScrollMaterial />
+              <Dialog.Title>{title}</Dialog.Title>
+              <Dialog.Close aria-label="Close">
+                <X size={18} />
+              </Dialog.Close>
+            </header>
+            {children}
+          </div>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
@@ -108,20 +118,23 @@ export function NameDialog({
           {label}
           <input
             autoFocus
+            onFocus={(e) => {
+              if (initial) e.currentTarget.select();
+            }}
             required
             value={value}
             onChange={(e) => setValue(e.target.value)}
           />
         </label>
         {error && <p role="alert">{error}</p>}
-        <footer>
+        <SheetFooter>
           <button type="button" onClick={close}>
             Cancel
           </button>
           <button className="primary" disabled={busy}>
             {action}
           </button>
-        </footer>
+        </SheetFooter>
       </form>
     </Sheet>
   );

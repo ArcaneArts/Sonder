@@ -11,6 +11,11 @@ fn main() {
     let root =
         PathBuf::from(std::env::var_os("SONDER_TEST_LIBRARY").expect("Run npm run test:desktop"));
     let phase = std::env::var("SONDER_TEST_PHASE").unwrap_or_default();
+    // WebKit suspends animation frames in a hidden window. Exercise compositor effects without focusing this window.
+    if phase == "material" {
+        context.config_mut().app.windows[0].visible = true;
+        context.config_mut().app.windows[0].focus = false;
+    }
     let width = std::env::var("SONDER_TEST_WIDTH")
         .ok()
         .and_then(|w| w.parse::<f64>().ok())

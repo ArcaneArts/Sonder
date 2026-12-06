@@ -137,6 +137,9 @@ try {
     );
   }
   run(fixture, "fixture");
+  const materialLibrary = join(sandbox, "material");
+  await mkdir(materialLibrary);
+  run(materialLibrary, "material", 390);
 } finally {
   if (copy) await rm(copy, { recursive: true, force: true });
   await rm(sandbox, { recursive: true, force: true });

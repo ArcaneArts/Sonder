@@ -9,6 +9,8 @@ import {
   Search as Glass,
   X,
 } from "lucide-react";
+import { isTauri } from "@tauri-apps/api/core";
+import { ScrollMaterial, useScrollSurface } from "./ScrollMaterial";
 import { Library } from "./Library";
 import { Manuscript } from "./Editor";
 import { Search, type Jump } from "./Search";
@@ -18,6 +20,8 @@ import { Draft, observeText } from "./drafts";
 import { read } from "./files";
 import {
   openProject,
+  relocate,
+  chapterFilename,
   roots,
   notes,
   editable,
@@ -28,6 +32,8 @@ import {
 import "./style.css";
 type View = "Write" | "Projects" | "Search" | "Stats";
 function App() {
+  const surface = useScrollSurface<HTMLElement>(),
+    tree = useScrollSurface<HTMLDivElement>();
   const [projects, setProjects] = useState<Project[]>([]),
     [project, setProject] = useState<Project>(),
     [draft, setDraft] = useState<Draft>();
@@ -72,6 +78,7 @@ function App() {
     setJump(j);
     setFolder(chosen ? parent(chosen.path) : "");
     setView("Write");
+    surface.element?.scrollTo({ top: 0 });
     setStatus("");
     localStorage.setItem("current", p.root);
     localStorage.setItem("chapter:" + p.root, next?.item.id || "");
@@ -116,9 +123,26 @@ function App() {
     );
     setProject(p);
   }
+  async function renameChapter(value: string) {
+    const active = current.current;
+    if (!active) return;
+    await active.flush();
+    const next = await relocate(
+      active.project,
+      active.item,
+      parent(active.item.path),
+      chapterFilename(active.item.path, value),
+    );
+    const item = next.items.find((i) => i.id === active.item.id);
+    if (!item) throw Error("Could not reopen the renamed chapter.");
+    active.item = item;
+    active.project = next;
+    update(next);
+  }
   async function navigate(v: View) {
     await current.current?.flush();
     setView(v);
+    surface.element?.scrollTo({ top: 0 });
   }
   const nav = (mobile: boolean) => (
     <nav aria-label={mobile ? "Mobile navigation" : "Studio navigation"}>
@@ -158,71 +182,100 @@ function App() {
     />
   );
   return (
-    <main className={"shell view-" + view}>
+    <main
+      className={"shell view-" + view}
+      data-mac={isTauri() && navigator.userAgent.includes("Mac OS X")}
+    >
       <aside className="sidebar">
-        <div className="brand">
+        <div className="brand" data-tauri-drag-region>
           <Feather />
           Sonder
         </div>
         {nav(false)}
-        <div className="tree">{library}</div>
+        <div className="tree" ref={tree.ref}>
+          <div className="rail-edge rail-top">
+            <ScrollMaterial />
+          </div>
+          <div className="tree-items">{library}</div>
+          <div className="rail-edge rail-bottom">
+            <ScrollMaterial edge="bottom" />
+          </div>
+        </div>
         <button className="theme" onClick={() => setThemeOpen(true)}>
           <Monitor />
           Appearance
         </button>
       </aside>
-      <section className="content">
-        <div className="mobile-header">
-          <span className="brand">
-            <Feather />
-            Sonder
-          </span>
-          <button aria-label="Appearance" onClick={() => setThemeOpen(true)}>
-            <Monitor />
-          </button>
-        </div>
-        {error && (
-          <div role="alert" className="error">
-            {error}
-            <button aria-label="Dismiss error" onClick={() => setError("")}>
-              <X />
+      <section className="content" ref={surface.ref}>
+        <div className="scroll-body">
+          <header className="workspace-bar" data-tauri-drag-region>
+            <ScrollMaterial />
+            <span className="workspace-location" data-tauri-drag-region>
+              {view === "Write" && draft ? (
+                <>
+                  <span>{draft.project.meta.name}</span>
+                  <span aria-hidden>/</span>
+                  <strong>{draft.item.path}</strong>
+                </>
+              ) : (
+                <strong>{view === "Write" ? "Sonder" : view}</strong>
+              )}
+            </span>
+            <button
+              className="mobile-appearance"
+              aria-label="Appearance"
+              onClick={() => setThemeOpen(true)}
+            >
+              <Monitor />
             </button>
-          </div>
-        )}
-        {view === "Write" &&
-          (draft ? (
-            <Manuscript
-              key={draft.project.root + draft.item.id + ":" + request.current}
-              draft={draft}
-              jump={jump}
-            />
-          ) : (
-            <div className="view empty">
-              <Feather size={40} />
-              <h1>{project?.meta.name || "Your writing desk"}</h1>
-              <p>
-                {project
-                  ? "Choose or create a chapter."
-                  : "Create a project to begin your first chapter."}
-              </p>
-              <div className="empty-library">{library}</div>
+          </header>
+          {error && (
+            <div role="alert" className="error">
+              {error}
+              <button aria-label="Dismiss error" onClick={() => setError("")}>
+                <X />
+              </button>
             </div>
-          ))}
-        {view === "Search" && (
-          <Search projects={projects} current={project} choose={choose} />
-        )}
-        {view === "Stats" && <Stats projects={projects} />}
-        {view === "Projects" && (
-          <div className="view">
-            <h1>Projects</h1>
-            {library}
-          </div>
-        )}
-        {view === "Write" && status && (
-          <output className="save-state">{status}</output>
-        )}
+          )}
+          {view === "Write" &&
+            (draft ? (
+              <Manuscript
+                key={draft.project.root + draft.item.id + ":" + request.current}
+                draft={draft}
+                rename={renameChapter}
+                jump={jump}
+              />
+            ) : (
+              <div className="view empty">
+                <Feather size={40} />
+                <h1>{project?.meta.name || "Your writing desk"}</h1>
+                <p>
+                  {project
+                    ? "Choose or create a chapter."
+                    : "Create a project to begin your first chapter."}
+                </p>
+                <div className="empty-library">{library}</div>
+              </div>
+            ))}
+          {view === "Search" && (
+            <Search projects={projects} current={project} choose={choose} />
+          )}
+          {view === "Stats" && <Stats projects={projects} />}
+          {view === "Projects" && (
+            <div className="view">
+              <h1>Projects</h1>
+              {library}
+            </div>
+          )}
+          {view === "Write" && status && (
+            <output className="save-state">{status}</output>
+          )}
+        </div>
       </section>
-      <div className="mobile-nav">{nav(true)}</div>
+      <div className="mobile-nav">
+        <ScrollMaterial edge="bottom" />
+        {nav(true)}
+      </div>
       {themeOpen && (
         <Sheet title="Appearance" close={() => setThemeOpen(false)}>
           <div className="choices">

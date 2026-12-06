@@ -1,6 +1,6 @@
 # Sonder
 
-Sonder is an offline writing studio for macOS and iOS. Create a project, open a chapter, and start typing. Select a passage to highlight it, tag it or leave a note. The gutter marker leads back to the note. Search covers one project or the whole library. Stats shows drafting pace, revision churn and writing history.
+Sonder is an offline writing studio for macOS and iOS. Create a project, open a chapter, and start typing. Click or tap the chapter title to rename its Markdown file. Select a passage to highlight it, tag it or leave a note. The gutter marker leads back to the note. Search covers one project or the whole library. Stats shows drafting pace, revision churn and writing history.
 
 ## Run
 
@@ -14,7 +14,7 @@ Use Node 24+, npm, Rust 1.95 and Xcode. Install dependencies with `npm ci`. Buil
 | Activity and annotation tests | `npm test` |
 | macOS native editing, portability and stats tests | `npm run test:desktop` |
 
-The native desktop test runs a hidden WKWebView with the production filesystem bridge. It writes to temporary libraries, restarts the process with a copied project, and compares the dashboard to a fixed two-project history. To exercise a file provider, set `SONDER_COPY_PARENT` to a local provider folder when running the test. It removes its temporary test folders on exit.
+The native desktop test runs WKWebView with the production filesystem bridge. Editing checks run in a hidden window. The scroll-material check briefly shows an unfocused window so WebKit composites the blur layers. It writes to temporary libraries, restarts the process with a copied project, and compares the dashboard to a fixed two-project history. To exercise a file provider, set `SONDER_COPY_PARENT` to a local provider folder when running the test. It removes its temporary test folders on exit.
 
 ## Projects and storage
 

@@ -244,7 +244,6 @@ nav button[aria-current],
   color: var(--accent);
 }
 .empty-library,
-.mobile-header,
 .mobile-nav {
   display: none;
 }
@@ -493,10 +492,14 @@ blockquote {
 .calendar {
   display: grid;
   grid-auto-flow: column;
-  grid-template-rows: repeat(7, 1fr);
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-template-rows: repeat(7, auto);
   gap: 3px;
 }
 .calendar button {
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
   padding: 0;
   border-radius: 2px;
   aspect-ratio: 1;
@@ -557,15 +560,6 @@ blockquote {
   .content {
     height: 100%;
     padding-bottom: calc(66px + env(safe-area-inset-bottom));
-  }
-  .mobile-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 14px 20px;
-  }
-  .mobile-header .brand {
-    font-size: 22px;
   }
   .view,
   .paper {
@@ -709,11 +703,226 @@ blockquote {
 .stats .secondary {
   margin-top: 12px;
 }
-.stats > .charts article {
-  overflow: auto;
-  max-height: 380px;
-}
 
 .gutter-note:before {
   content: "❧";
+}
+
+.chapter-title {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: baseline;
+  gap: 0.28em;
+  font: inherit;
+  letter-spacing: inherit;
+  padding: 0;
+  color: inherit;
+  overflow-wrap: anywhere;
+}
+.chapter-title svg {
+  width: 0.32em;
+  height: 0.32em;
+  color: var(--muted);
+  align-self: center;
+}
+.chapter-title:hover {
+  background: transparent;
+  color: var(--accent);
+}
+
+/* Scrolling surfaces share Prism's 16px quadratic blur profile. Each bar samples its own pane. */
+.scroll-material {
+  --fade-direction: to bottom;
+  --feather: 2.5rem;
+  --material-color: var(--bg);
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  height: calc(100% + var(--feather));
+  z-index: -1;
+  pointer-events: none;
+  display: none;
+}
+.scroll-material.bottom {
+  --fade-direction: to top;
+  top: auto;
+  bottom: 0;
+}
+.scroll-material i {
+  position: absolute;
+  inset: 0;
+  display: block;
+  pointer-events: none;
+}
+.scroll-material .material-tint {
+  background: linear-gradient(
+    var(--fade-direction),
+    color-mix(in srgb, var(--material-color) 76%, transparent)
+      calc(100% - var(--feather)),
+    color-mix(in srgb, var(--material-color) 36%, transparent)
+      calc(100% - var(--feather) * 0.45),
+    transparent
+  );
+}
+.scroll-body {
+  min-height: 100%;
+}
+.workspace-bar {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 48px;
+  padding: 9px clamp(24px, 6vw, 96px);
+  background: transparent;
+}
+.workspace-location {
+  min-width: 0;
+  display: flex;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.workspace-location strong {
+  font-weight: 550;
+  color: var(--fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.workspace-location span {
+  flex-shrink: 0;
+}
+.mobile-appearance {
+  display: none;
+}
+.workspace-bar + .manuscript .paper,
+.view {
+  padding-top: clamp(18px, 3vw, 44px);
+}
+.content[data-top="true"] .workspace-bar > .scroll-material,
+.tools[data-pinned="true"] > .scroll-material,
+.content[data-bottom="true"] ~ .mobile-nav > .scroll-material,
+.dialog[data-top="true"] .sheet-heading > .scroll-material,
+.dialog[data-bottom="true"] .sheet-actions > .scroll-material,
+.tree[data-top="true"] > .rail-top > .scroll-material,
+.tree[data-bottom="true"] > .rail-bottom > .scroll-material {
+  display: block;
+}
+.tools {
+  position: sticky;
+  z-index: 2;
+  top: var(--workspace-bar-height, 48px);
+  padding-block: 5px;
+}
+.tools > .scroll-material {
+  inset-inline: -12px;
+  --feather: 1.45rem;
+}
+.content:has(.tools[data-pinned="true"]) .workspace-bar > .scroll-material {
+  --feather: 0.5rem;
+}
+.tree {
+  display: block;
+}
+.tree-items {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+}
+.rail-edge {
+  position: sticky;
+  height: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+.rail-top {
+  top: 0;
+}
+.rail-bottom {
+  bottom: 0;
+}
+.rail-edge > .scroll-material {
+  --feather: 1.4rem;
+}
+.dialog {
+  padding: 0;
+  overscroll-behavior: contain;
+}
+.sheet-inner {
+  padding: 0 24px 20px;
+}
+.sheet-heading,
+.sheet-actions {
+  position: sticky;
+  z-index: 1;
+  margin-inline: -24px;
+  padding-inline: 24px;
+}
+.sheet-heading {
+  top: 0;
+  padding-block: 18px 10px;
+}
+.sheet-actions {
+  bottom: -1px;
+  padding-block: 10px;
+  margin-bottom: -10px;
+}
+.dialog .scroll-material {
+  --material-color: var(--surface);
+  --feather: 1.5rem;
+}
+.shell[data-mac="true"] .sidebar {
+  padding-top: 38px;
+}
+.shell[data-mac="true"] .workspace-bar {
+  min-height: 42px;
+}
+.sidebar .brand svg {
+  pointer-events: none;
+}
+@media (max-width: 639px) {
+  .shell {
+    padding-top: 0;
+  }
+  .workspace-bar {
+    padding: calc(9px + env(safe-area-inset-top)) 20px 9px;
+    min-height: 48px;
+  }
+  .mobile-appearance {
+    display: inline-flex;
+  }
+  .shell[data-mac="true"] .workspace-bar {
+    padding-left: 84px;
+  }
+  .mobile-nav {
+    background: transparent;
+    z-index: 4;
+  }
+  .content:not([data-bottom="true"]) ~ .mobile-nav {
+    background: var(--bg);
+  }
+  .sheet-inner {
+    padding-bottom: max(20px, env(safe-area-inset-bottom));
+  }
+  .dialog {
+    padding-bottom: 0;
+  }
+  .workspace-bar + .manuscript .paper {
+    padding-top: 18px;
+  }
+}
+@supports not (
+  (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))
+) {
+  .scroll-material .material-tint {
+    background: linear-gradient(
+      var(--fade-direction),
+      var(--material-color) calc(100% - var(--feather)),
+      transparent
+    );
+  }
 }

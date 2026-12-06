@@ -17,15 +17,16 @@ import {
   Redo2,
   MessageSquarePlus,
   PanelRight,
+  Pencil,
   Eye,
   Code2,
 } from "lucide-react";
 import { NameDialog, Sheet } from "./Dialog";
 import { WritingSession, words, type Kind, type EditRange } from "./activity";
 import { anchor, recover, remap } from "./anchors";
+import { ScrollMaterial, SheetFooter } from "./ScrollMaterial";
 import { Draft } from "./drafts";
-import type { Note } from "./projects";
-import { leaf } from "./files";
+import { chapterTitle, type Note } from "./projects";
 
 function offset(positions: number[], pos: number) {
   let i = 0;
@@ -34,9 +35,11 @@ function offset(positions: number[], pos: number) {
 }
 export function Manuscript({
   draft,
+  rename,
   jump,
 }: {
   draft: Draft;
+  rename: (name: string) => Promise<void>;
   jump?: { text: string; occurrence?: number; note?: string; nonce: number };
 }) {
   const [source, setSource] = useState(false),
@@ -383,11 +386,29 @@ export function Manuscript({
   return (
     <div className="manuscript">
       <div className="paper">
-        <small>
-          {draft.project.meta.name} / {draft.item.path}
-        </small>
-        <h1>{leaf(draft.item.path).replace(/\.(md|markdown|txt)$/i, "")}</h1>
+        <h1>
+          <button
+            className="chapter-title"
+            title="Rename chapter"
+            aria-label="Rename chapter"
+            onClick={() => setDialog("rename")}
+          >
+            {chapterTitle(draft.item.path)}
+            <Pencil />
+          </button>
+        </h1>
+        {dialog === "rename" && (
+          <NameDialog
+            title="Rename chapter"
+            label="Chapter name"
+            initial={chapterTitle(draft.item.path)}
+            action="Rename"
+            close={() => setDialog("")}
+            submit={rename}
+          />
+        )}
         <div className="tools" role="toolbar" aria-label="Chapter tools">
+          <ScrollMaterial />
           {!source && (
             <>
               {tool("Heading", <Heading2 />, (e) =>
@@ -571,7 +592,7 @@ export function Manuscript({
               Tag
               <input value={tag} onChange={(e) => setTag(e.target.value)} />
             </label>
-            <footer>
+            <SheetFooter>
               {editing && (
                 <button
                   type="button"
@@ -583,7 +604,7 @@ export function Manuscript({
                 </button>
               )}
               <button className="primary">Save highlight</button>
-            </footer>
+            </SheetFooter>
           </form>
         </Sheet>
       )}
