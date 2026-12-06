@@ -19,6 +19,7 @@ import { Settings, usePreferences } from "./Settings";
 import { Draft, observeText } from "./drafts";
 import { read } from "./files";
 import {
+  editable,
   openProject,
   relocate,
   chapterFilename,
@@ -70,6 +71,7 @@ function App() {
     await next.flush();
     await observeText(next.project, next.item.id, next.body);
     if (stamp !== request.current) return;
+    localStorage.setItem("chapter:" + p.root, chosen.id);
     current.current = next;
     setProject(next.project);
     setDraft(next);
@@ -80,6 +82,16 @@ function App() {
     setStatus("");
   }
   async function selectProject(p: Project) {
+    const preferred = localStorage.getItem("chapter:" + p.root);
+    const manuscripts = p.items.filter(
+      (item) => !item.folder && editable(item.path),
+    );
+    const chapter =
+      manuscripts.find((item) => item.id === preferred) ??
+      manuscripts.sort((a, b) =>
+        a.path.localeCompare(b.path, undefined, { numeric: true }),
+      )[0];
+    if (chapter) return choose(p, chapter);
     const stamp = ++request.current;
     await current.current?.flush();
     if (stamp !== request.current) return;
@@ -88,7 +100,7 @@ function App() {
     setJump(undefined);
     setFolder("");
     setProject(p);
-    setView("Files");
+    setView("Write");
     surface.element?.scrollTo({ top: 0 });
   }
   useEffect(() => {
@@ -163,12 +175,12 @@ function App() {
         ] as const
       )
         .filter(
-          ([k]) => (mobile || k !== "Settings") && (k !== "Write" || !!draft),
+          ([k]) => (mobile || k !== "Settings") && (k !== "Write" || !!project),
         )
         .map(([v, Icon]) => (
           <button
             aria-current={
-              v === view || (v === "Projects" && view === "Files")
+              v === view || (v === "Write" && view === "Files")
                 ? "page"
                 : undefined
             }
@@ -185,7 +197,7 @@ function App() {
     <Library
       flush={() => current.current?.flush() ?? Promise.resolve()}
       projects={projects}
-      p={view === "Files" ? project : undefined}
+      p={view === "Projects" ? undefined : project}
       active={draft?.item.id}
       folder={folder}
       setFolder={setFolder}
@@ -207,6 +219,11 @@ function App() {
           Sonder
         </div>
         {nav(false)}
+        {view === "Write" && project && (
+          <section className="project-sidebar" aria-label="Project files">
+            {library}
+          </section>
+        )}
         <button
           className="settings-link"
           aria-current={view === "Settings" ? "page" : undefined}
@@ -237,15 +254,7 @@ function App() {
                   <span aria-hidden>/</span>
                   {view === "Write" && draft ? (
                     <>
-                      <button
-                        onClick={() =>
-                          void navigate("Files").catch((e) =>
-                            setError(String(e)),
-                          )
-                        }
-                      >
-                        {project.meta.name}
-                      </button>
+                      <span>{project.meta.name}</span>
                       <span aria-hidden>/</span>
                       <strong>{draft.item.path}</strong>
                     </>
@@ -257,6 +266,26 @@ function App() {
                 <strong>{view}</strong>
               )}
             </span>
+            {view === "Write" && project && (
+              <button
+                className="mobile-files"
+                onClick={() =>
+                  void navigate("Files").catch((e) => setError(String(e)))
+                }
+              >
+                <FolderOpen />
+                Files
+              </button>
+            )}
+            {view === "Files" && (
+              <button
+                onClick={() =>
+                  void navigate("Write").catch((e) => setError(String(e)))
+                }
+              >
+                Done
+              </button>
+            )}
           </header>
           {error && (
             <div role="alert" className="error">
@@ -273,6 +302,12 @@ function App() {
               rename={renameChapter}
               jump={jump}
             />
+          )}
+          {view === "Write" && project && !draft && (
+            <div className="view">
+              <h1>{project.meta.name}</h1>
+              <p>Create a chapter to start writing.</p>
+            </div>
           )}
           {view === "Search" && (
             <Search projects={projects} current={project} choose={choose} />

@@ -1,7 +1,7 @@
 import { SheetFooter } from "./ScrollMaterial";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
-  ArrowLeft,
+  CornerLeftUp,
   ChevronRight,
   FileText,
   Folder,
@@ -39,6 +39,31 @@ type Props = {
   active?: string;
   selectProject: (p: Project) => Promise<void>;
 };
+// Walk each folder before its siblings so every descendant stays beside its parent.
+function projectTree(items: Item[]): Item[] {
+  const children = new Map<string, Item[]>();
+  for (const item of items) {
+    const folder = parent(item.path);
+    const siblings = children.get(folder);
+    if (siblings) siblings.push(item);
+    else children.set(folder, [item]);
+  }
+  const tree: Item[] = [];
+  function visit(folder: string) {
+    const rows = children.get(folder) ?? [];
+    rows.sort(
+      (a, b) =>
+        Number(b.folder) - Number(a.folder) ||
+        a.path.localeCompare(b.path, undefined, { numeric: true }),
+    );
+    for (const row of rows) {
+      tree.push(row);
+      if (row.folder) visit(row.path);
+    }
+  }
+  visit("");
+  return tree;
+}
 export function Library({
   flush,
   projects,
@@ -55,6 +80,7 @@ export function Library({
     [item, setItem] = useState<Item>(),
     [dest, setDest] = useState(""),
     [error, setError] = useState("");
+  const tree = useMemo(() => projectTree(p?.items ?? []), [p?.items]);
   const close = () => {
     setDialog("");
     setError("");
@@ -119,7 +145,7 @@ export function Library({
       {p && (
         <>
           <div className="rail-heading">
-            <span>{folder ? disk.leaf(folder) : "Files"}</span>
+            <span>{folder || p.meta.name}</span>
             <div>
               <button
                 title="Import files"
@@ -153,54 +179,57 @@ export function Library({
             </div>
           </div>
           {folder && (
-            <button onClick={() => setFolder(parent(folder))}>
-              <ArrowLeft />
-              {parent(folder) ? disk.leaf(parent(folder)) : p.meta.name}
+            <button
+              title="Create files at project root"
+              onClick={() => setFolder("")}
+            >
+              <CornerLeftUp />
+              Project root
             </button>
           )}
           <div className="files">
-            {p.items
-              .filter((i) => parent(i.path) === folder)
-              .sort(
-                (a, b) =>
-                  Number(b.folder) - Number(a.folder) ||
-                  a.path.localeCompare(b.path),
-              )
-              .map((i) => (
-                <div
-                  className={"file-row " + (i.id === active ? "selected" : "")}
-                  key={i.id}
-                  onContextMenu={(e) => {
-                    e.preventDefault();
+            {tree.map((i) => (
+              <div
+                className={"file-row " + (i.id === active ? "selected" : "")}
+                key={i.id}
+                style={{
+                  paddingInlineStart:
+                    Math.min(i.path.split("/").length - 1, 5) * 10,
+                }}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  setItem(i);
+                  setDialog("actions");
+                }}
+              >
+                <button
+                  title={i.path}
+                  aria-current={i.id === active ? "page" : undefined}
+                  aria-pressed={i.folder ? folder === i.path : undefined}
+                  onClick={() => {
+                    if (i.folder) setFolder(i.path);
+                    else if (editable(i.path))
+                      void choose(p, i).catch((e) => showError(String(e)));
+                    else
+                      void disk
+                        .preview(p.root + "/" + i.path)
+                        .catch((e) => showError(String(e)));
+                  }}
+                >
+                  {i.folder ? <Folder /> : <FileText />}
+                  <span>{disk.leaf(i.path)}</span>
+                </button>
+                <button
+                  aria-label={"Actions for " + disk.leaf(i.path)}
+                  onClick={() => {
                     setItem(i);
                     setDialog("actions");
                   }}
                 >
-                  <button
-                    onClick={() => {
-                      if (i.folder) setFolder(i.path);
-                      else if (editable(i.path))
-                        void choose(p, i).catch((e) => showError(String(e)));
-                      else
-                        void disk
-                          .preview(p.root + "/" + i.path)
-                          .catch((e) => showError(String(e)));
-                    }}
-                  >
-                    {i.folder ? <Folder /> : <FileText />}
-                    <span>{disk.leaf(i.path)}</span>
-                  </button>
-                  <button
-                    aria-label={"Actions for " + disk.leaf(i.path)}
-                    onClick={() => {
-                      setItem(i);
-                      setDialog("actions");
-                    }}
-                  >
-                    <MoreHorizontal />
-                  </button>
-                </div>
-              ))}
+                  <MoreHorizontal />
+                </button>
+              </div>
+            ))}
           </div>
         </>
       )}

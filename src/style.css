@@ -140,6 +140,7 @@ button.primary:hover {
   padding-top: env(safe-area-inset-top);
 }
 .sidebar {
+  min-width: 0;
   flex: 0 0 244px;
   display: flex;
   flex-direction: column;
@@ -978,6 +979,7 @@ blockquote {
 }
 .file-row button:first-child {
   flex: 1;
+  overflow: hidden;
 }
 .source-page {
   position: relative;
@@ -1017,5 +1019,43 @@ blockquote {
     position: static;
     height: auto;
     min-height: inherit;
+  }
+}
+
+.project-sidebar {
+  flex: 1;
+  min-height: 0;
+  margin-block: 12px;
+  overflow: auto;
+}
+.project-sidebar .rail-heading {
+  margin-top: 4px;
+}
+.project-sidebar .rail-heading > span {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.project-sidebar .rail-heading > div {
+  display: flex;
+}
+.files button[aria-pressed="true"] {
+  color: var(--accent);
+}
+.mobile-files {
+  display: none;
+}
+@media (max-width: 639px) {
+  .mobile-files {
+    display: inline-flex;
+    flex-shrink: 0;
+  }
+  .workspace-location > span {
+    min-width: 0;
+    flex-shrink: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 }

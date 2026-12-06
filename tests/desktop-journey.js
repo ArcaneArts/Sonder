@@ -57,8 +57,13 @@
       ["set-preferences", "restore-preferences"].includes(window.journeyPhase)
     ) {
       await click("A");
-      if (editor()) throw Error("Project selection skipped file list");
-      await click("Chapter.md");
+      await wait(editor, "project opened directly in chapter");
+      if (innerWidth < 640) {
+        await click("Files");
+        await click("Chapter.md");
+      } else {
+        await button("Chapter.md", document.querySelector(".sidebar"));
+      }
       await wait(editor, "open manuscript");
       const inset =
         editor().getBoundingClientRect().left -
@@ -181,7 +186,7 @@
     }
     if (window.journeyPhase === "reopen") {
       await click(localStorage.getItem("journey-project"));
-      await click("Drafts");
+      await button("Tides.md", document.querySelector(".sidebar"));
       await click("Tides.md");
       await wait(() => editor()?.textContent.includes(text), "reopened prose");
       await click("Passage notes");
@@ -212,7 +217,6 @@
         () => document.querySelector("h1")?.textContent === "Shore",
         "renamed heading",
       );
-      await click(localStorage.getItem("journey-project"));
       await click("Actions for Shore.md");
       await click("Move");
       const destination = sheet().querySelector("select");
@@ -308,7 +312,7 @@
     }
     if (window.journeyPhase === "scroll") {
       await click("Long draft");
-      await click("Long.md");
+      await wait(editor, "long chapter opened directly");
       const pane = document.querySelector(".content");
       for (const source of [false, true]) {
         if (source) await click("Markdown source");
@@ -420,6 +424,16 @@
       "direct character count",
     );
     await click("Write");
+    await click("Chapter 1.md", document.querySelector(".sidebar"));
+    await wait(() => editor()?.textContent === "", "switch to root chapter");
+    await click("Tides.md", document.querySelector(".sidebar"));
+    await wait(
+      () => editor()?.textContent === text,
+      "switch to nested chapter",
+    );
+    await click("Projects");
+    await click(project);
+    await wait(() => editor()?.textContent === text, "resume last chapter");
     await emit("passed");
   } catch (e) {
     await emit(String(e));
