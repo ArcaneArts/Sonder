@@ -10,6 +10,7 @@ fn main() {
         Some(tauri::utils::config::BackgroundThrottlingPolicy::Disabled);
     let root =
         PathBuf::from(std::env::var_os("SONDER_TEST_LIBRARY").expect("Run npm run test:desktop"));
+    let library = root.clone();
     let phase = std::env::var("SONDER_TEST_PHASE").unwrap_or_default();
     // WebKit suspends animation frames in a hidden window. Exercise compositor effects without focusing this window.
     if phase == "material" {
@@ -42,8 +43,9 @@ fn main() {
         .on_page_load(move |view, payload| {
             if matches!(payload.event(), tauri::webview::PageLoadEvent::Finished) {
                 view.eval(format!(
-                    "window.journeyPhase={}; {}",
+                    "window.journeyPhase={}; window.journeyLibrary={}; {}",
                     serde_json::to_string(&phase).unwrap(),
+                    serde_json::to_string(&library).unwrap(),
                     include_str!("../../tests/desktop-journey.js")
                 ))
                 .unwrap();

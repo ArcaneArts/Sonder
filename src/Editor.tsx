@@ -461,36 +461,42 @@ export function Manuscript({
           </button>
         </div>
         {source ? (
-          <textarea
-            ref={area}
-            aria-label="Markdown source"
-            className="source"
-            value={raw}
-            onSelect={(e) => {
-              selection.current = {
-                from: e.currentTarget.selectionStart,
-                to: e.currentTarget.selectionEnd,
-              };
-            }}
-            onPaste={() => {
-              kind.current = "paste";
-            }}
-            onCompositionStart={() => {
-              composing.current = true;
-            }}
-            onCompositionEnd={(e) => {
-              composing.current = false;
-              change(e.currentTarget.value, e.currentTarget.value);
-            }}
-            onChange={(e) => {
-              const inputType = (e.nativeEvent as InputEvent).inputType || "";
-              if (inputType === "historyUndo") kind.current = "undo";
-              else if (inputType === "historyRedo") kind.current = "redo";
-              else if (inputType.startsWith("delete")) kind.current = "delete";
-              setRaw(e.target.value);
-              if (!composing.current) change(e.target.value, e.target.value);
-            }}
-          />
+          <div className="source-page">
+            <div aria-hidden="true" className="source-measure">
+              {raw + "\u200b"}
+            </div>
+            <textarea
+              ref={area}
+              aria-label="Markdown source"
+              className="source"
+              value={raw}
+              onSelect={(e) => {
+                selection.current = {
+                  from: e.currentTarget.selectionStart,
+                  to: e.currentTarget.selectionEnd,
+                };
+              }}
+              onPaste={() => {
+                kind.current = "paste";
+              }}
+              onCompositionStart={() => {
+                composing.current = true;
+              }}
+              onCompositionEnd={(e) => {
+                composing.current = false;
+                change(e.currentTarget.value, e.currentTarget.value);
+              }}
+              onChange={(e) => {
+                const inputType = (e.nativeEvent as InputEvent).inputType || "";
+                if (inputType === "historyUndo") kind.current = "undo";
+                else if (inputType === "historyRedo") kind.current = "redo";
+                else if (inputType.startsWith("delete"))
+                  kind.current = "delete";
+                setRaw(e.target.value);
+                if (!composing.current) change(e.target.value, e.target.value);
+              }}
+            />
+          </div>
         ) : (
           <EditorContent editor={editor} />
         )}

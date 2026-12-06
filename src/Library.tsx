@@ -33,7 +33,7 @@ type Props = {
   p: Project | undefined;
   folder: string;
   setFolder: (s: string) => void;
-  choose: (p: Project, item?: Item) => Promise<void>;
+  choose: (p: Project, item: Item) => Promise<void>;
   update: (p: Project) => void;
   showError: (s: string) => void;
   active?: string;
@@ -78,28 +78,48 @@ export function Library({
   }
   return (
     <>
-      <div className="rail-heading">
-        <span>Projects</span>
-        <button
-          aria-label="Manage projects"
-          title="Open projects"
-          onClick={() => setDialog("projects")}
-        >
-          <FolderOpen />
-        </button>
-      </div>
-      <button className="project-name" onClick={() => setDialog("projects")}>
-        <span>{p?.meta.name || "Choose a project"}</span>
-        <ChevronRight />
-      </button>
-      <button onClick={() => setDialog("project")}>
-        <Plus />
-        New project
-      </button>
+      {!p && (
+        <>
+          <div className="library-actions">
+            <button className="primary" onClick={() => setDialog("project")}>
+              <Plus />
+              New project
+            </button>
+            <button
+              onClick={() =>
+                void useFolder().catch((e) => showError(String(e)))
+              }
+            >
+              <FolderOpen />
+              Open project folder…
+            </button>
+          </div>
+          <div className="project-list">
+            {projects.map((project) => (
+              <button
+                className="project-row"
+                aria-label={project.meta.name}
+                key={project.root}
+                onClick={() =>
+                  void selectProject(project).catch((e) => showError(String(e)))
+                }
+              >
+                <Folder />
+                <span>
+                  {project.meta.name}
+                  <small>{project.root}</small>
+                </span>
+                <ChevronRight />
+              </button>
+            ))}
+            {!projects.length && <p>No projects yet.</p>}
+          </div>
+        </>
+      )}
       {p && (
         <>
           <div className="rail-heading">
-            <span>{folder ? disk.leaf(folder) : "Manuscript"}</span>
+            <span>{folder ? disk.leaf(folder) : "Files"}</span>
             <div>
               <button
                 title="Import files"
@@ -184,36 +204,6 @@ export function Library({
           </div>
         </>
       )}
-      {dialog === "projects" && (
-        <Sheet title="Projects" close={close}>
-          <div className="choices">
-            {projects.map((v) => (
-              <button
-                key={v.root}
-                onClick={() =>
-                  void selectProject(v)
-                    .then(close)
-                    .catch((e) => setError(String(e)))
-                }
-              >
-                <Folder />
-                {v.meta.name}
-              </button>
-            ))}
-            <button onClick={() => setDialog("project")}>
-              <Plus />
-              New project
-            </button>
-            <button
-              onClick={() => void useFolder().catch((e) => setError(String(e)))}
-            >
-              <FolderOpen />
-              Open project folder…
-            </button>
-          </div>
-          {error && <p role="alert">{error}</p>}
-        </Sheet>
-      )}
       {dialog === "project" && (
         <NameDialog
           title="New project"
@@ -223,10 +213,7 @@ export function Library({
           submit={async (value) => {
             const next = await createProject(value);
             update(next);
-            await choose(
-              next,
-              next.items.find((i) => editable(i.path)),
-            );
+            await selectProject(next);
           }}
         />
       )}
@@ -242,7 +229,7 @@ export function Library({
             if (dialog === "chapter")
               await choose(
                 project,
-                project.items.find((i) => i.path === path),
+                project.items.find((i) => i.path === path)!,
               );
             else setFolder(path);
           }}

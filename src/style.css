@@ -163,7 +163,6 @@ button.primary:hover {
   margin: 0 10px 34px;
 }
 .sidebar nav,
-.tree,
 .choices,
 .files,
 .results {
@@ -180,10 +179,6 @@ nav button[aria-current],
 .file-row.selected {
   background: var(--hover);
 }
-.tree {
-  overflow: auto;
-  flex: 1;
-}
 .rail-heading {
   display: flex;
   align-items: center;
@@ -196,10 +191,6 @@ nav button[aria-current],
 .rail-heading button {
   padding: 5px;
 }
-.project-name {
-  font-weight: 600;
-  justify-content: space-between;
-}
 .file-row {
   display: flex;
   align-items: center;
@@ -208,8 +199,7 @@ nav button[aria-current],
 .file-row button:first-child {
   min-width: 0;
 }
-.file-row span,
-.project-name span {
+.file-row span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -237,17 +227,9 @@ nav button[aria-current],
   max-width: 1320px;
   margin: auto;
 }
-.empty {
-  padding-top: 15vh;
-}
-.empty > svg {
-  color: var(--accent);
-}
-.empty-library,
 .mobile-nav {
   display: none;
 }
-.empty p,
 .definitions,
 .notes > p {
   color: var(--muted);
@@ -561,9 +543,6 @@ blockquote {
   .paper {
     padding: 24px 20px;
   }
-  .empty-library {
-    display: grid;
-  }
   .mobile-nav {
     position: fixed;
     bottom: 0;
@@ -802,9 +781,7 @@ blockquote {
 .tools[data-pinned="true"] > .scroll-material,
 .content[data-bottom="true"] ~ .mobile-nav > .scroll-material,
 .dialog[data-top="true"] .sheet-heading > .scroll-material,
-.dialog[data-bottom="true"] .sheet-actions > .scroll-material,
-.tree[data-top="true"] > .rail-top > .scroll-material,
-.tree[data-bottom="true"] > .rail-bottom > .scroll-material {
+.dialog[data-bottom="true"] .sheet-actions > .scroll-material {
   display: block;
 }
 .tools {
@@ -819,29 +796,6 @@ blockquote {
 }
 .content:has(.tools[data-pinned="true"]) .workspace-bar > .scroll-material {
   --feather: 0.5rem;
-}
-.tree {
-  display: block;
-}
-.tree-items {
-  display: grid;
-  align-content: start;
-  gap: 2px;
-}
-.rail-edge {
-  position: sticky;
-  height: 0;
-  z-index: 1;
-  pointer-events: none;
-}
-.rail-top {
-  top: 0;
-}
-.rail-bottom {
-  bottom: 0;
-}
-.rail-edge > .scroll-material {
-  --feather: 1.4rem;
 }
 .dialog {
   padding: 0;
@@ -966,4 +920,102 @@ blockquote {
   font: var(--writing-size)/var(--writing-leading) var(--writing-font);
   max-width: var(--writing-width);
   margin: 0;
+}
+
+.sidebar .settings-link {
+  margin-top: auto;
+}
+.workspace-location button {
+  padding: 0 2px;
+  color: var(--muted);
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.library-view {
+  margin-inline: 0;
+  max-width: 56rem;
+  padding-inline: var(--desk-inset);
+}
+.view-Projects .workspace-bar,
+.view-Files .workspace-bar {
+  padding-inline: var(--desk-inset);
+}
+.library-view h1 {
+  font-family: inherit;
+}
+.library-actions,
+.project-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.library-actions {
+  flex-wrap: wrap;
+  margin-bottom: 24px;
+}
+.project-list {
+  display: grid;
+  gap: 3px;
+}
+.project-row {
+  padding: 12px 10px;
+}
+.project-row span {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.project-row small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.library-view .rail-heading {
+  margin: 0 4px 8px 10px;
+}
+.file-row button:first-child {
+  flex: 1;
+}
+.source-page {
+  position: relative;
+  font: var(--writing-size)/var(--writing-leading) var(--writing-font);
+  max-width: var(--writing-width);
+  min-height: 48vh;
+}
+.source-measure,
+.source-page .source {
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: 4;
+}
+.source-measure {
+  visibility: hidden;
+  pointer-events: none;
+}
+.source-page .source {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  max-width: none;
+  min-height: 0;
+  resize: none;
+  overflow: hidden;
+  margin: 0;
+}
+
+@supports (field-sizing: content) {
+  .source-measure {
+    display: none;
+  }
+  .source-page .source {
+    display: block;
+    field-sizing: content;
+    position: static;
+    height: auto;
+    min-height: inherit;
+  }
 }

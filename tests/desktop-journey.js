@@ -56,6 +56,9 @@
     if (
       ["set-preferences", "restore-preferences"].includes(window.journeyPhase)
     ) {
+      await click("A");
+      if (editor()) throw Error("Project selection skipped file list");
+      await click("Chapter.md");
       await wait(editor, "open manuscript");
       const inset =
         editor().getBoundingClientRect().left -
@@ -177,10 +180,7 @@
       return;
     }
     if (window.journeyPhase === "reopen") {
-      await wait(
-        () => document.querySelector(".file-row"),
-        "opened copied library",
-      );
+      await click(localStorage.getItem("journey-project"));
       await click("Drafts");
       await click("Tides.md");
       await wait(() => editor()?.textContent.includes(text), "reopened prose");
@@ -212,6 +212,7 @@
         () => document.querySelector("h1")?.textContent === "Shore",
         "renamed heading",
       );
+      await click(localStorage.getItem("journey-project"));
       await click("Actions for Shore.md");
       await click("Move");
       const destination = sheet().querySelector("select");
@@ -234,7 +235,9 @@
         "open matching annotation",
       );
       if (sheet()) await click("Close", sheet());
+      await click("Projects");
       await name("New project", "Second project", "Create project");
+      await click("Chapter 1.md");
       await wait(
         () => editor() && editor().textContent === "",
         "second chapter",
@@ -259,6 +262,8 @@
         () => document.querySelectorAll(".results button").length === 1,
         "current project results",
       );
+      await click("Projects");
+      await click("Second project");
       await click("Actions for Chapter 1.md");
       await click("Delete");
       await click("Delete", sheet());
@@ -279,7 +284,8 @@
         "search remaining chapter",
       );
       if (sheet()) await click("Close", sheet());
-      const projectRoot = localStorage.getItem("current");
+      const projectRoot =
+        window.journeyLibrary + "/" + localStorage.getItem("journey-project");
       await window.__TAURI_INTERNALS__.invoke(
         "plugin:fs|write_text_file",
         new TextEncoder().encode("Edited in another app"),
@@ -297,6 +303,32 @@
       );
       localStorage.removeItem("journey-project");
       sessionStorage.removeItem("journey-reload");
+      await emit("passed");
+      return;
+    }
+    if (window.journeyPhase === "scroll") {
+      await click("Long draft");
+      await click("Long.md");
+      const pane = document.querySelector(".content");
+      for (const source of [false, true]) {
+        if (source) await click("Markdown source");
+        const page = await wait(
+          () => document.querySelector(source ? "textarea.source" : ".tiptap"),
+          "long chapter",
+        );
+        const y = page.getBoundingClientRect().top;
+        pane.scrollTop = 600;
+        if (page.getBoundingClientRect().top > y - 590 || page.scrollTop !== 0)
+          throw Error("Manuscript did not travel with the workspace");
+        pane.scrollTop = pane.scrollHeight;
+        if (
+          page.getBoundingClientRect().bottom >
+            pane.getBoundingClientRect().bottom ||
+          page.scrollHeight > page.clientHeight + 2
+        )
+          throw Error("Manuscript end clipped");
+        pane.scrollTop = 0;
+      }
       await emit("passed");
       return;
     }

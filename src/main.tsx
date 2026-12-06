@@ -24,21 +24,19 @@ import {
   chapterFilename,
   roots,
   notes,
-  editable,
   parent,
   type Item,
   type Project,
 } from "./projects";
 import "./style.css";
-type View = "Write" | "Projects" | "Search" | "Stats" | "Settings";
+type View = "Write" | "Files" | "Projects" | "Search" | "Stats" | "Settings";
 function App() {
-  const surface = useScrollSurface<HTMLElement>(),
-    tree = useScrollSurface<HTMLDivElement>();
+  const surface = useScrollSurface<HTMLElement>();
   const [projects, setProjects] = useState<Project[]>([]),
     [project, setProject] = useState<Project>(),
     [draft, setDraft] = useState<Draft>();
   const [folder, setFolder] = useState(""),
-    [view, setView] = useState<View>("Write"),
+    [view, setView] = useState<View>("Projects"),
     [jump, setJump] = useState<Jump>(),
     [status, setStatus] = useState(""),
     [error, setError] = useState("");
@@ -49,42 +47,49 @@ function App() {
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
-  async function choose(p: Project, i?: Item, j?: Jump) {
+  async function choose(p: Project, chosen: Item, j?: Jump) {
     const stamp = ++request.current;
     await current.current?.flush();
-    const chosen = i || p.items.find((i) => !i.folder && editable(i.path));
-    let next: Draft | undefined;
-    if (chosen) {
-      const [body, list] = await Promise.all([
-        read(p.root + "/" + chosen.path),
-        notes(p, chosen.id),
-      ]);
-      if (stamp !== request.current) return;
-      next = new Draft(p, chosen, body, list, setStatus, (project, message) => {
+    const [body, list] = await Promise.all([
+      read(p.root + "/" + chosen.path),
+      notes(p, chosen.id),
+    ]);
+    if (stamp !== request.current) return;
+    const next = new Draft(
+      p,
+      chosen,
+      body,
+      list,
+      setStatus,
+      (project, message) => {
         update(project);
         setError(message);
-      });
-      next.restore();
-      await next.flush();
-      await observeText(next.project, next.item.id, next.body);
-    }
+      },
+    );
+    next.restore();
+    await next.flush();
+    await observeText(next.project, next.item.id, next.body);
     if (stamp !== request.current) return;
     current.current = next;
-    setProject(next?.project ?? p);
+    setProject(next.project);
     setDraft(next);
     setJump(j);
-    setFolder(chosen ? parent(chosen.path) : "");
+    setFolder(parent(chosen.path));
     setView("Write");
     surface.element?.scrollTo({ top: 0 });
     setStatus("");
-    localStorage.setItem("current", p.root);
-    localStorage.setItem("chapter:" + p.root, next?.item.id || "");
   }
   async function selectProject(p: Project) {
-    await choose(
-      p,
-      p.items.find((i) => i.id === localStorage.getItem("chapter:" + p.root)),
-    );
+    const stamp = ++request.current;
+    await current.current?.flush();
+    if (stamp !== request.current) return;
+    current.current = undefined;
+    setDraft(undefined);
+    setJump(undefined);
+    setFolder("");
+    setProject(p);
+    setView("Files");
+    surface.element?.scrollTo({ top: 0 });
   }
   useEffect(() => {
     void (async () => {
@@ -96,11 +101,14 @@ function App() {
           setError(root + " · " + String(e));
         }
       }
-      setProjects(loaded);
-      const p =
-        loaded.find((x) => x.root === localStorage.getItem("current")) ||
-        loaded[0];
-      if (p) await selectProject(p);
+      setProjects((existing) => {
+        const byRoot = new Map(
+          [...loaded, ...existing].map((p) => [p.root, p]),
+        );
+        return [...byRoot.values()].sort((a, b) =>
+          a.meta.name.localeCompare(b.meta.name),
+        );
+      });
     })().catch((e) => setError(String(e)));
     const save = () => {
       void current.current?.flush().catch((e) => setError(String(e)));
@@ -137,7 +145,9 @@ function App() {
     update(next);
   }
   async function navigate(v: View) {
+    const stamp = ++request.current;
     await current.current?.flush();
+    if (stamp !== request.current) return;
     setView(v);
     surface.element?.scrollTo({ top: 0 });
   }
@@ -145,17 +155,23 @@ function App() {
     <nav aria-label={mobile ? "Mobile navigation" : "Studio navigation"}>
       {(
         [
-          ["Write", BookOpen],
           ["Projects", FolderOpen],
+          ["Write", BookOpen],
           ["Search", Glass],
           ["Stats", ChartNoAxesColumnIncreasing],
           ["Settings", SettingsIcon],
         ] as const
       )
-        .filter(([k]) => mobile || (k !== "Projects" && k !== "Settings"))
+        .filter(
+          ([k]) => (mobile || k !== "Settings") && (k !== "Write" || !!draft),
+        )
         .map(([v, Icon]) => (
           <button
-            aria-current={v === view ? "page" : undefined}
+            aria-current={
+              v === view || (v === "Projects" && view === "Files")
+                ? "page"
+                : undefined
+            }
             key={v}
             onClick={() => void navigate(v).catch((e) => setError(String(e)))}
           >
@@ -169,7 +185,7 @@ function App() {
     <Library
       flush={() => current.current?.flush() ?? Promise.resolve()}
       projects={projects}
-      p={project}
+      p={view === "Files" ? project : undefined}
       active={draft?.item.id}
       folder={folder}
       setFolder={setFolder}
@@ -191,15 +207,6 @@ function App() {
           Sonder
         </div>
         {nav(false)}
-        <div className="tree" ref={tree.ref}>
-          <div className="rail-edge rail-top">
-            <ScrollMaterial />
-          </div>
-          <div className="tree-items">{library}</div>
-          <div className="rail-edge rail-bottom">
-            <ScrollMaterial edge="bottom" />
-          </div>
-        </div>
         <button
           className="settings-link"
           aria-current={view === "Settings" ? "page" : undefined}
@@ -216,14 +223,38 @@ function App() {
           <header className="workspace-bar" data-tauri-drag-region>
             <ScrollMaterial />
             <span className="workspace-location" data-tauri-drag-region>
-              {view === "Write" && draft ? (
+              {(view === "Write" || view === "Files") && project ? (
                 <>
-                  <span>{draft.project.meta.name}</span>
+                  <button
+                    onClick={() =>
+                      void navigate("Projects").catch((e) =>
+                        setError(String(e)),
+                      )
+                    }
+                  >
+                    Projects
+                  </button>
                   <span aria-hidden>/</span>
-                  <strong>{draft.item.path}</strong>
+                  {view === "Write" && draft ? (
+                    <>
+                      <button
+                        onClick={() =>
+                          void navigate("Files").catch((e) =>
+                            setError(String(e)),
+                          )
+                        }
+                      >
+                        {project.meta.name}
+                      </button>
+                      <span aria-hidden>/</span>
+                      <strong>{draft.item.path}</strong>
+                    </>
+                  ) : (
+                    <strong>{project.meta.name}</strong>
+                  )}
                 </>
               ) : (
-                <strong>{view === "Write" ? "Sonder" : view}</strong>
+                <strong>{view}</strong>
               )}
             </span>
           </header>
@@ -235,34 +266,22 @@ function App() {
               </button>
             </div>
           )}
-          {view === "Write" &&
-            (draft ? (
-              <Manuscript
-                key={draft.project.root + draft.item.id + ":" + request.current}
-                draft={draft}
-                rename={renameChapter}
-                jump={jump}
-              />
-            ) : (
-              <div className="view empty">
-                <Feather size={40} />
-                <h1>{project?.meta.name || "Your writing desk"}</h1>
-                <p>
-                  {project
-                    ? "Choose or create a chapter."
-                    : "Create a project to begin your first chapter."}
-                </p>
-                <div className="empty-library">{library}</div>
-              </div>
-            ))}
+          {view === "Write" && draft && (
+            <Manuscript
+              key={draft.project.root + draft.item.id}
+              draft={draft}
+              rename={renameChapter}
+              jump={jump}
+            />
+          )}
           {view === "Search" && (
             <Search projects={projects} current={project} choose={choose} />
           )}
           {view === "Settings" && <Settings prefs={prefs} />}
           {view === "Stats" && <Stats projects={projects} />}
-          {view === "Projects" && (
-            <div className="view">
-              <h1>Projects</h1>
+          {(view === "Projects" || view === "Files") && (
+            <div className="view library-view">
+              <h1>{view === "Projects" ? "Projects" : project?.meta.name}</h1>
               {library}
             </div>
           )}

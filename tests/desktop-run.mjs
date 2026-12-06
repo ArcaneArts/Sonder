@@ -139,6 +139,16 @@ try {
   run(fixture, "fixture");
   run(fixture, "set-preferences", 1920);
   run(fixture, "restore-preferences", 390);
+  const long = join(fixture, "Long draft");
+  await mkdir(long);
+  await writeFile(
+    join(long, "Long.md"),
+    Array.from(
+      { length: 500 },
+      (_, n) => "Paragraph " + n + " follows the tide.",
+    ).join("\n\n"),
+  );
+  run(fixture, "scroll");
   const materialLibrary = join(sandbox, "material");
   await mkdir(materialLibrary);
   run(materialLibrary, "material", 390);
