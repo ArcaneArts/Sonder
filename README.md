@@ -8,7 +8,7 @@ Use Node 24+, npm, Rust 1.95 and Xcode. Install dependencies with `npm ci`. Buil
 
 | Target | Command |
 | --- | --- |
-| macOS development | `npm run desktop` |
+| macOS development | `pnpm devtop` |
 | macOS app bundle | `npm run desktop:build` |
 | iOS | `npm run ios:sync`, open `ios/App/App.xcodeproj` and run the App scheme |
 | Activity and annotation tests | `npm test` |

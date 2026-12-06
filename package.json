@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "devtop": "tauri dev",
     "desktop": "tauri dev",
     "desktop:build": "tauri build",
     "ios:sync": "npm run build && cap sync ios",
