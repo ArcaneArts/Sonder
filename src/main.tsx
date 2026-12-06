@@ -5,7 +5,7 @@ import {
   ChartNoAxesColumnIncreasing,
   Feather,
   FolderOpen,
-  Monitor,
+  Settings as SettingsIcon,
   Search as Glass,
   X,
 } from "lucide-react";
@@ -15,7 +15,7 @@ import { Library } from "./Library";
 import { Manuscript } from "./Editor";
 import { Search, type Jump } from "./Search";
 import { Stats } from "./Stats";
-import { Sheet } from "./Dialog";
+import { Settings, usePreferences } from "./Settings";
 import { Draft, observeText } from "./drafts";
 import { read } from "./files";
 import {
@@ -30,7 +30,7 @@ import {
   type Project,
 } from "./projects";
 import "./style.css";
-type View = "Write" | "Projects" | "Search" | "Stats";
+type View = "Write" | "Projects" | "Search" | "Stats" | "Settings";
 function App() {
   const surface = useScrollSurface<HTMLElement>(),
     tree = useScrollSurface<HTMLDivElement>();
@@ -42,15 +42,12 @@ function App() {
     [jump, setJump] = useState<Jump>(),
     [status, setStatus] = useState(""),
     [error, setError] = useState("");
-  const [theme, setTheme] = useState(
-      () => localStorage.getItem("theme") || "system",
-    ),
-    [themeOpen, setThemeOpen] = useState(false);
+  const prefs = usePreferences();
+  const theme = prefs.theme.value;
   const current = useRef<Draft | undefined>(undefined),
     request = useRef(0);
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
-    localStorage.setItem("theme", theme);
   }, [theme]);
   async function choose(p: Project, i?: Item, j?: Jump) {
     const stamp = ++request.current;
@@ -152,9 +149,10 @@ function App() {
           ["Projects", FolderOpen],
           ["Search", Glass],
           ["Stats", ChartNoAxesColumnIncreasing],
+          ["Settings", SettingsIcon],
         ] as const
       )
-        .filter(([k]) => mobile || k !== "Projects")
+        .filter(([k]) => mobile || (k !== "Projects" && k !== "Settings"))
         .map(([v, Icon]) => (
           <button
             aria-current={v === view ? "page" : undefined}
@@ -183,6 +181,7 @@ function App() {
   );
   return (
     <main
+      style={prefs.style}
       className={"shell view-" + view}
       data-mac={isTauri() && navigator.userAgent.includes("Mac OS X")}
     >
@@ -201,9 +200,15 @@ function App() {
             <ScrollMaterial edge="bottom" />
           </div>
         </div>
-        <button className="theme" onClick={() => setThemeOpen(true)}>
-          <Monitor />
-          Appearance
+        <button
+          className="settings-link"
+          aria-current={view === "Settings" ? "page" : undefined}
+          onClick={() =>
+            void navigate("Settings").catch((e) => setError(String(e)))
+          }
+        >
+          <SettingsIcon />
+          Settings
         </button>
       </aside>
       <section className="content" ref={surface.ref}>
@@ -221,13 +226,6 @@ function App() {
                 <strong>{view === "Write" ? "Sonder" : view}</strong>
               )}
             </span>
-            <button
-              className="mobile-appearance"
-              aria-label="Appearance"
-              onClick={() => setThemeOpen(true)}
-            >
-              <Monitor />
-            </button>
           </header>
           {error && (
             <div role="alert" className="error">
@@ -260,6 +258,7 @@ function App() {
           {view === "Search" && (
             <Search projects={projects} current={project} choose={choose} />
           )}
+          {view === "Settings" && <Settings prefs={prefs} />}
           {view === "Stats" && <Stats projects={projects} />}
           {view === "Projects" && (
             <div className="view">
@@ -276,25 +275,6 @@ function App() {
         <ScrollMaterial edge="bottom" />
         {nav(true)}
       </div>
-      {themeOpen && (
-        <Sheet title="Appearance" close={() => setThemeOpen(false)}>
-          <div className="choices">
-            {["system", "dark", "light"].map((v) => (
-              <button
-                aria-pressed={v === theme}
-                key={v}
-                onClick={() => {
-                  setTheme(v);
-                  setThemeOpen(false);
-                }}
-              >
-                {v[0].toUpperCase() + v.slice(1)}
-                {v === theme ? " ✓" : ""}
-              </button>
-            ))}
-          </div>
-        </Sheet>
-      )}
     </main>
   );
 }

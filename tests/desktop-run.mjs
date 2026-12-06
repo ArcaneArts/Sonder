@@ -137,6 +137,8 @@ try {
     );
   }
   run(fixture, "fixture");
+  run(fixture, "set-preferences", 1920);
+  run(fixture, "restore-preferences", 390);
   const materialLibrary = join(sandbox, "material");
   await mkdir(materialLibrary);
   run(materialLibrary, "material", 390);

@@ -218,7 +218,7 @@ nav button[aria-current],
   padding: 8px 5px;
   color: var(--muted);
 }
-.theme {
+.settings-link {
   align-self: flex-start;
   color: var(--muted);
   margin-top: 14px;
@@ -259,14 +259,14 @@ nav button[aria-current],
 .paper {
   flex: 1;
   min-width: 0;
-  max-width: 940px;
-  margin: 0 auto;
+  padding-inline: var(--desk-inset);
 }
 .paper > small {
   font-size: 12px;
 }
 .paper h1 {
   margin-bottom: 18px;
+  font-family: var(--writing-font);
 }
 .tools {
   display: flex;
@@ -280,9 +280,8 @@ nav button[aria-current],
 }
 .tiptap,
 .source {
-  font:
-    20px/1.8 Georgia,
-    serif;
+  font: var(--writing-size)/var(--writing-leading) var(--writing-font);
+  max-width: var(--writing-width);
   outline: 0;
   min-height: 48vh;
   overflow-wrap: anywhere;
@@ -303,9 +302,6 @@ blockquote {
   width: 100%;
   border: 0;
   padding: 0;
-  font:
-    15px/1.8 ui-monospace,
-    monospace;
 }
 .session {
   display: flex;
@@ -610,7 +606,6 @@ blockquote {
     font-size: 16px;
   }
   .tiptap {
-    font-size: 19px;
     min-height: 40vh;
   }
   .tools {
@@ -796,8 +791,8 @@ blockquote {
 .workspace-location span {
   flex-shrink: 0;
 }
-.mobile-appearance {
-  display: none;
+.view-Write .workspace-bar {
+  padding-inline: var(--desk-inset);
 }
 .workspace-bar + .manuscript .paper,
 .view {
@@ -892,9 +887,7 @@ blockquote {
     padding: calc(9px + env(safe-area-inset-top)) 20px 9px;
     min-height: 48px;
   }
-  .mobile-appearance {
-    display: inline-flex;
-  }
+
   .shell[data-mac="true"] .workspace-bar {
     padding-left: 84px;
   }
@@ -925,4 +918,52 @@ blockquote {
       transparent
     );
   }
+}
+
+.shell {
+  --desk-inset: clamp(20px, 2.5vw, 40px);
+}
+.manuscript .paper {
+  padding-inline: var(--desk-inset);
+}
+.workspace-bar + .manuscript .paper {
+  padding-top: 12px;
+}
+.settings-link[aria-current] {
+  background: var(--hover);
+  color: var(--fg);
+}
+.settings.view {
+  max-width: 720px;
+  margin-inline: 0;
+  padding-inline: var(--desk-inset);
+}
+.view-Settings .workspace-bar {
+  padding-inline: var(--desk-inset);
+}
+.settings h1 {
+  font-family: inherit;
+}
+.settings section {
+  margin-block: 28px;
+}
+.settings h2 {
+  font-size: 16px;
+  margin: 0 0 10px;
+}
+.preference {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-block: 5px;
+}
+.preference select {
+  width: min(52%, 190px);
+  padding: 6px 8px;
+}
+.writing-preview {
+  font: var(--writing-size)/var(--writing-leading) var(--writing-font);
+  max-width: var(--writing-width);
+  margin: 0;
 }

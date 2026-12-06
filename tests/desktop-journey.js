@@ -53,6 +53,49 @@
   const editor = () => document.querySelector(".tiptap");
   const text = "The shore remembers.";
   try {
+    if (
+      ["set-preferences", "restore-preferences"].includes(window.journeyPhase)
+    ) {
+      await wait(editor, "open manuscript");
+      const inset =
+        editor().getBoundingClientRect().left -
+        document.querySelector(".content").getBoundingClientRect().left;
+      if (inset < 16 || inset > 42)
+        throw Error("Unexpected manuscript gutter " + inset);
+      await click("Settings");
+      const restore = window.journeyPhase === "restore-preferences";
+      for (const [label, value] of Object.entries({
+        Theme: "dark",
+        Font: "Monospace",
+        "Font size": "24",
+        "Line spacing": "Relaxed",
+        "Text width": "Full",
+      })) {
+        const control = await wait(
+          () =>
+            Array.from(document.querySelectorAll(".preference"))
+              .find((row) => row.querySelector("span").textContent === label)
+              ?.querySelector("select"),
+          label,
+        );
+        if (restore && control.value !== value)
+          throw Error(label + " did not persist");
+        control.value = value;
+        control.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+      await click("Write");
+      await wait(
+        () =>
+          editor() &&
+          getComputedStyle(editor()).fontFamily.includes("monospace") &&
+          getComputedStyle(editor()).fontSize === "24px" &&
+          Math.abs(parseFloat(getComputedStyle(editor()).lineHeight) - 45.6) <
+            0.1,
+        "manuscript typography",
+      );
+      await emit("passed");
+      return;
+    }
     if (window.journeyPhase === "material") {
       await wait(
         () => document.querySelector(".workspace-bar"),
