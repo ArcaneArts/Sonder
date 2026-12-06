@@ -1,1 +1,37 @@
-{"identifier":"workspace","windows":["main"],"permissions":["core:default","dialog:allow-open","fs:allow-read-dir","fs:allow-read-text-file","fs:allow-write-text-file","fs:allow-mkdir","fs:allow-rename","fs:allow-exists","fs:allow-remove",{"identifier":"fs:scope","allow":[{"path":"$DOCUMENT/Sonder"},{"path":"$DOCUMENT/Sonder/**"}]}]}
+{
+  "identifier": "workspace",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "core:default",
+    "dialog:allow-open",
+    "fs:allow-read-dir",
+    "fs:allow-read-text-file",
+    "fs:allow-write-text-file",
+    "fs:allow-mkdir",
+    "fs:allow-rename",
+    "fs:allow-exists",
+    "fs:allow-remove",
+    {
+      "identifier": "fs:scope",
+      "allow": [
+        {
+          "path": "$DOCUMENT/Sonder"
+        },
+        {
+          "path": "$DOCUMENT/Sonder/**"
+        }
+      ]
+    },
+    "opener:allow-open-path",
+    {
+      "identifier": "opener:allow-open-path",
+      "allow": [
+        {
+          "path": "$DOCUMENT/Sonder/**"
+        }
+      ]
+    }
+  ]
+}

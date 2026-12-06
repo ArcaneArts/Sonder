@@ -1,0 +1,163 @@
+import { z } from "zod";
+import * as disk from "./files";
+export const noteSchema = z.object({
+  id: z.string(),
+  from: z.number(),
+  to: z.number(),
+  quote: z.string(),
+  before: z.string(),
+  after: z.string(),
+  text: z.string(),
+  tag: z.string(),
+  detached: z.boolean(),
+});
+export type Note = z.infer<typeof noteSchema>;
+const manifestSchema = z.object({
+  version: z.literal(1),
+  id: z.string(),
+  name: z.string(),
+  files: z.record(z.string(), z.string()),
+});
+type Manifest = z.infer<typeof manifestSchema>;
+export type Item = { path: string; folder: boolean; id: string };
+export type Project = { root: string; meta: Manifest; items: Item[] };
+const json = (data: unknown) => JSON.stringify(data, null, 2);
+export const location = (p: Project, path: string) => p.root + "/" + path;
+export const parent = (path: string) => path.split("/").slice(0, -1).join("/");
+export const inside = (folder: string, name: string) =>
+  folder ? folder + "/" + name : name;
+export const editable = (path: string) => /\.(md|markdown|txt)$/i.test(path);
+const manifest = (root: string) => root + "/.sonder/project.json";
+const persist = (p: Project) => disk.write(manifest(p.root), json(p.meta));
+async function scan(
+  root: string,
+  folder = "",
+): Promise<{ path: string; folder: boolean }[]> {
+  const rows = (
+    await disk.entries(inside(root, folder).replace(/\/$/, ""))
+  ).filter(
+    (row) =>
+      !row.name.startsWith(".") && !/\.[\da-f-]{36}\.tmp$/.test(row.name),
+  );
+  const result = [];
+  for (const row of rows) {
+    const path = inside(folder, row.name);
+    result.push({ path, folder: row.folder });
+    if (row.folder) result.push(...(await scan(root, path)));
+  }
+  return result;
+}
+export async function openProject(
+  root: string,
+  name = disk.leaf(root),
+): Promise<Project> {
+  const files = await scan(root);
+  const hasMeta = (await disk.entries(root)).some((e) => e.name === ".sonder");
+  if (!hasMeta) await disk.mkdir(root + "/.sonder");
+  const existing = (await disk.entries(root + "/.sonder")).some(
+    (e) => e.name === "project.json",
+  );
+  const meta: Manifest = existing
+    ? manifestSchema.parse(JSON.parse(await disk.read(manifest(root))))
+    : { version: 1, id: crypto.randomUUID(), name, files: {} };
+  let dirty = !existing;
+  const items = files.map((f) => {
+    if (!Object.hasOwn(meta.files, f.path)) {
+      meta.files[f.path] = crypto.randomUUID();
+      dirty = true;
+    }
+    return { ...f, id: meta.files[f.path] };
+  });
+  const project = { root, meta, items };
+  if (dirty) await persist(project);
+  return project;
+}
+export async function available(root: string, name: string) {
+  if (
+    (await disk.entries(root)).some(
+      (e) =>
+        e.name.normalize().toLowerCase() === name.normalize().toLowerCase(),
+    )
+  )
+    throw Error("That name is already in use.");
+}
+export async function createProject(value: string) {
+  const root = await disk.library(),
+    name = disk.filename(value);
+  await available(root, name);
+  const path = inside(root, name);
+  await disk.mkdir(path);
+  await disk.write(path + "/Chapter 1.md", "");
+  return openProject(path);
+}
+export async function roots() {
+  const base = await disk.library();
+  const local = (await disk.entries(base))
+    .filter((e) => e.folder && !e.name.startsWith("."))
+    .map((e) => inside(base, e.name));
+  const extra = z
+    .array(z.string())
+    .parse(JSON.parse(localStorage.getItem("folders") || "[]"));
+  return [...new Set([...local, ...extra])];
+}
+export function remember(root: string) {
+  const values = z
+    .array(z.string())
+    .parse(JSON.parse(localStorage.getItem("folders") || "[]"));
+  localStorage.setItem(
+    "folders",
+    JSON.stringify([...new Set([...values, root])]),
+  );
+}
+export async function createItem(
+  p: Project,
+  folder: string,
+  value: string,
+  kind: "folder" | "chapter",
+) {
+  let name = disk.filename(value);
+  if (kind === "chapter" && !editable(name)) name += ".md";
+  await available(inside(p.root, folder).replace(/\/$/, ""), name);
+  const path = inside(folder, name);
+  if (kind === "folder") await disk.mkdir(location(p, path));
+  else await disk.write(location(p, path), "");
+  return { project: await openProject(p.root), path };
+}
+export async function relocate(
+  p: Project,
+  item: Item,
+  folder: string,
+  value: string,
+  trash = false,
+) {
+  const name = disk.filename(value);
+  if (folder === item.path || folder.startsWith(item.path + "/"))
+    throw Error("Choose a folder outside this folder.");
+  const target = inside(folder, name);
+  if (item.path === target) return p;
+  if (trash) await disk.mkdir(location(p, folder));
+  await available(inside(p.root, folder).replace(/\/$/, ""), name);
+  await disk.move(location(p, item.path), location(p, target));
+  for (const [path, id] of Object.entries(p.meta.files)) {
+    if (path === item.path || path.startsWith(item.path + "/")) {
+      delete p.meta.files[path];
+      p.meta.files[target + path.slice(item.path.length)] = id;
+    }
+  }
+  await persist(p);
+  return openProject(p.root);
+}
+export async function notes(p: Project, id: string): Promise<Note[]> {
+  const folder = location(p, ".sonder/notes");
+  await disk.mkdir(folder);
+  if (!(await disk.entries(folder)).some((e) => e.name === id + ".json"))
+    return [];
+  return z
+    .array(noteSchema)
+    .parse(JSON.parse(await disk.read(folder + "/" + id + ".json")));
+}
+export async function putNotes(p: Project, id: string, list: Note[]) {
+  const folder = location(p, ".sonder/notes");
+  await disk.mkdir(folder);
+  await disk.write(folder + "/" + id + ".json", json(list));
+}
