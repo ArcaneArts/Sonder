@@ -14,9 +14,9 @@ export const noteSchema = z.object({
 export type Note = z.infer<typeof noteSchema>;
 const manifestSchema = z.object({
   version: z.literal(1),
-  id: z.string(),
+  id: z.uuid(),
   name: z.string(),
-  files: z.record(z.string(), z.string()),
+  files: z.record(z.string(), z.uuid()),
 });
 type Manifest = z.infer<typeof manifestSchema>;
 export type Item = { path: string; folder: boolean; id: string };
@@ -51,7 +51,6 @@ export async function openProject(
   root: string,
   name = disk.leaf(root),
 ): Promise<Project> {
-  const files = await scan(root);
   const hasMeta = (await disk.entries(root)).some((e) => e.name === ".sonder");
   if (!hasMeta) await disk.mkdir(root + "/.sonder");
   const existing = (await disk.entries(root + "/.sonder")).some(
@@ -60,6 +59,24 @@ export async function openProject(
   const meta: Manifest = existing
     ? manifestSchema.parse(JSON.parse(await disk.read(manifest(root))))
     : { version: 1, id: crypto.randomUUID(), name, files: {} };
+  const files = await scan(root);
+  const opFile = root + "/.sonder/move.json";
+  if (
+    (await disk.entries(root + "/.sonder")).some((f) => f.name === "move.json")
+  ) {
+    const op = z
+      .object({ from: z.string(), to: z.string() })
+      .nullable()
+      .parse(JSON.parse(await disk.read(opFile)));
+    if (op) {
+      const source = files.some((i) => i.path === op.from);
+      if (!source) {
+        remapPaths(meta, op.from, op.to);
+        await disk.write(manifest(root), json(meta));
+      }
+      await disk.write(opFile, "null");
+    }
+  }
   let dirty = !existing;
   const items = files.map((f) => {
     if (!Object.hasOwn(meta.files, f.path)) {
@@ -137,15 +154,21 @@ export async function relocate(
   if (item.path === target) return p;
   if (trash) await disk.mkdir(location(p, folder));
   await available(inside(p.root, folder).replace(/\/$/, ""), name);
+  const journal = location(p, ".sonder/move.json");
+  await disk.write(journal, json({ from: item.path, to: target }));
   await disk.move(location(p, item.path), location(p, target));
-  for (const [path, id] of Object.entries(p.meta.files)) {
-    if (path === item.path || path.startsWith(item.path + "/")) {
-      delete p.meta.files[path];
-      p.meta.files[target + path.slice(item.path.length)] = id;
+  remapPaths(p.meta, item.path, target);
+  await persist(p);
+  await disk.write(journal, "null");
+  return openProject(p.root);
+}
+function remapPaths(meta: Manifest, from: string, to: string) {
+  for (const [path, id] of Object.entries(meta.files)) {
+    if (path === from || path.startsWith(from + "/")) {
+      delete meta.files[path];
+      meta.files[to + path.slice(from.length)] = id;
     }
   }
-  await persist(p);
-  return openProject(p.root);
 }
 export async function notes(p: Project, id: string): Promise<Note[]> {
   const folder = location(p, ".sonder/notes");

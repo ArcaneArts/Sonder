@@ -6,7 +6,9 @@ export function Sheet({
   title,
   close,
   children,
+  deliberate = false,
 }: {
+  deliberate?: boolean;
   title: string;
   close: () => void;
   children: ReactNode;
@@ -36,6 +38,9 @@ export function Sheet({
       <Dialog.Portal>
         <Dialog.Overlay className="backdrop" />
         <Dialog.Content
+          onPointerDownOutside={(e) => {
+            if (deliberate) e.preventDefault();
+          }}
           aria-describedby={undefined}
           className="dialog"
           style={{ "--keyboard": inset + "px" } as React.CSSProperties}
@@ -45,6 +50,7 @@ export function Sheet({
           }}
           onTouchEnd={(e) => {
             if (
+              !deliberate &&
               innerWidth < 640 &&
               start.current !== null &&
               e.changedTouches[0].clientY - start.current > 90

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Activity as Pulse, ArrowUpRight, X } from "lucide-react";
+import { Sheet } from "./Dialog";
 import { history } from "./drafts";
 import { dayKey, totals, weekKey, type Activity } from "./activity";
 import type { Project } from "./projects";
@@ -19,6 +20,7 @@ function group(
   return [...m].sort(([a], [b]) => a.localeCompare(b));
 }
 function duration(ms: number) {
+  if (ms > 0 && ms < 1000) return "<1 sec";
   const s = Math.round(ms / 1000);
   return s < 60
     ? s + " sec"
@@ -34,6 +36,8 @@ export function Stats({ projects }: { projects: Project[] }) {
     [to, setTo] = useState(""),
     [day, setDay] = useState(""),
     [error, setError] = useState("");
+  const [details, setDetails] = useState(false);
+  const [filterOpen, setFilterOpen] = useState(false);
   const [dismissed, setDismissed] = useState(() =>
     Number(localStorage.getItem("milestone") || 0),
   );
@@ -53,20 +57,29 @@ export function Stats({ projects }: { projects: Project[] }) {
     };
   }, [projects]);
   const rows = useMemo(
-    () =>
-      all.filter(
-        (r) =>
-          (!root || root === r.root) &&
-          (!doc || doc === r.doc) &&
-          (!from || r.day >= from) &&
-          (!to || r.day <= to) &&
-          (!day || r.day === day),
-      ),
+    () => [
+      ...new Map(
+        all
+          .filter(
+            (r) =>
+              (!root || root === r.root) &&
+              (!doc || doc === r.root + "\n" + r.doc) &&
+              (!from || r.day >= from) &&
+              (!to || r.day <= to) &&
+              (!day || r.day === day),
+          )
+          .map((e) => [e.id, e]),
+      ).values(),
+    ],
     [all, root, doc, from, to, day],
   );
   const n = totals(rows),
-    total = totals(all),
-    sessions = new Set(rows.map((r) => r.session)).size;
+    total = totals([...new Map(all.map((e) => [e.id, e])).values()]),
+    sessions = new Set(
+      rows
+        .filter((r) => r.kind !== "external" && r.kind !== "import")
+        .map((r) => r.session),
+    ).size;
   const daily = group(
       rows,
       (r) => r.day,
@@ -105,60 +118,65 @@ export function Stats({ projects }: { projects: Project[] }) {
     10 + (i / Math.max(1, daily.length - 1)) * 480,
     96 - (v / max) * 80,
   ]);
+  const sessionRows = new Map<
+    string,
+    { time: number; active: number; typed: number; doc: string; root: string }
+  >();
+  for (const r of rows) {
+    if (r.kind === "import" || r.kind === "external") continue;
+    const summary = sessionRows.get(r.session) || {
+      time: r.time,
+      active: 0,
+      typed: 0,
+      doc: r.doc,
+      root: r.root,
+    };
+    summary.time = Math.min(r.time, summary.time);
+    summary.active += r.active;
+    summary.typed += r.typed;
+    sessionRows.set(r.session, summary);
+  }
+  const metrics = [
+    ["Characters typed", number(n.typed)],
+    ["Active writing", duration(n.active)],
+    ["Words per minute", number(n.wpm)],
+    ["Characters per minute", number(n.cpm)],
+    ["Words produced", number(n.words)],
+    ["Net words", (n.net > 0 ? "+" : "") + number(n.net)],
+    [
+      "Paragraphs today",
+      number(totals(rows.filter((r) => r.day === today)).paragraphs),
+    ],
+    [
+      "Words this week",
+      number(totals(rows.filter((r) => r.week === week)).words),
+    ],
+    ["Revision churn", number(n.churn * 100) + "%"],
+    ["Earlier characters revised", number(n.revised)],
+    ["Characters removed", number(n.removed)],
+    [
+      "Replacement edits",
+      number(rows.filter((r) => r.kind === "replace").length),
+    ],
+    ["Sessions", number(sessions)],
+    ["Average active session", duration(sessions ? n.active / sessions : 0)],
+    ["Paragraphs produced", number(n.paragraphs)],
+    ["Lifetime characters", number(total.typed)],
+  ];
   return (
     <div className="view stats">
-      <small>Writing studio</small>
       <h1>Writing statistics</h1>
-      <div className="filters">
-        <select
-          aria-label="Statistics project"
-          value={root}
-          onChange={(e) => {
-            setRoot(e.target.value);
-            setDoc("");
-          }}
-        >
-          <option value="">All projects</option>
-          {projects.map((p) => (
-            <option key={p.root} value={p.root}>
-              {p.meta.name}
-            </option>
-          ))}
-        </select>
-        <select
-          aria-label="Statistics chapter"
-          value={doc}
-          onChange={(e) => setDoc(e.target.value)}
-        >
-          <option value="">All chapters</option>
-          {projects
-            .filter((p) => !root || p.root === root)
-            .flatMap((p) =>
-              p.items
-                .filter((i) => !i.folder)
-                .map((i) => (
-                  <option key={p.root + i.id} value={i.id}>
-                    {p.meta.name} / {i.path}
-                  </option>
-                )),
-            )}
-        </select>
-        <label>
-          From
-          <input
-            type="date"
-            value={from}
-            onChange={(e) => setFrom(e.target.value)}
-          />
-        </label>
-        <label>
-          Through
-          <input
-            type="date"
-            value={to}
-            onChange={(e) => setTo(e.target.value)}
-          />
-        </label>
+      <div className="filter-summary">
+        <button onClick={() => setFilterOpen(true)}>Filter statistics</button>
+        <small>
+          {[
+            projects.find((p) => p.root === root)?.meta.name || "All projects",
+            from,
+            to,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        </small>
         {day && (
           <button onClick={() => setDay("")}>
             {day}
@@ -166,6 +184,72 @@ export function Stats({ projects }: { projects: Project[] }) {
           </button>
         )}
       </div>
+      {filterOpen && (
+        <Sheet title="Statistics filters" close={() => setFilterOpen(false)}>
+          <div className="filter-dialog">
+            <select
+              aria-label="Statistics project"
+              value={root}
+              onChange={(e) => {
+                setRoot(e.target.value);
+                setDoc("");
+              }}
+            >
+              <option value="">All projects</option>
+              {projects.map((p) => (
+                <option key={p.root} value={p.root}>
+                  {p.meta.name}
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label="Statistics chapter"
+              value={doc}
+              onChange={(e) => setDoc(e.target.value)}
+            >
+              <option value="">All chapters</option>
+              {projects
+                .filter((p) => !root || p.root === root)
+                .flatMap((p) =>
+                  p.items
+                    .filter((i) => !i.folder)
+                    .map((i) => (
+                      <option key={p.root + i.id} value={p.root + "\n" + i.id}>
+                        {p.meta.name} / {i.path}
+                      </option>
+                    )),
+                )}
+            </select>
+            <label>
+              From
+              <input
+                type="date"
+                value={from}
+                onChange={(e) => setFrom(e.target.value)}
+              />
+            </label>
+            <label>
+              Through
+              <input
+                type="date"
+                value={to}
+                onChange={(e) => setTo(e.target.value)}
+              />
+            </label>
+            {day && (
+              <button onClick={() => setDay("")}>
+                {day}
+                <X />
+              </button>
+            )}
+          </div>
+          <footer>
+            <button className="primary" onClick={() => setFilterOpen(false)}>
+              Done
+            </button>
+          </footer>
+        </Sheet>
+      )}
       {error && <p role="alert">{error}</p>}
       {milestone > dismissed && (
         <div className="milestone">
@@ -182,36 +266,7 @@ export function Stats({ projects }: { projects: Project[] }) {
         </div>
       )}
       <div className="metrics">
-        {[
-          ["Characters typed", number(n.typed)],
-          ["Active writing", duration(n.active)],
-          ["Words per minute", number(n.wpm)],
-          ["Characters per minute", number(n.cpm)],
-          ["Words produced", number(n.words)],
-          ["Net words", (n.net > 0 ? "+" : "") + number(n.net)],
-          [
-            "Paragraphs today",
-            number(totals(rows.filter((r) => r.day === today)).paragraphs),
-          ],
-          [
-            "Words this week",
-            number(totals(rows.filter((r) => r.week === week)).words),
-          ],
-          ["Revision churn", number(n.churn * 100) + "%"],
-          ["Earlier characters revised", number(n.revised)],
-          ["Characters removed", number(n.removed)],
-          [
-            "Replacement edits",
-            number(rows.filter((r) => r.kind === "replace").length),
-          ],
-          ["Sessions", number(sessions)],
-          [
-            "Average active session",
-            duration(sessions ? n.active / sessions : 0),
-          ],
-          ["Paragraphs produced", number(n.paragraphs)],
-          ["Lifetime characters", number(total.typed)],
-        ].map(([label, value]) => (
+        {metrics.slice(0, 4).map(([label, value]) => (
           <div key={label}>
             <small>{label}</small>
             <strong>{value}</strong>
@@ -243,7 +298,7 @@ export function Stats({ projects }: { projects: Project[] }) {
               <circle key={i} cx={x} cy={y} r="4" fill={colors[0]} />
             ))}
           </svg>
-          {daily.map(([k, v]) => (
+          {daily.slice(-14).map(([k, v]) => (
             <button key={k} onClick={() => setDay(k)}>
               {k} · {number(v)}
               <ArrowUpRight />
@@ -252,6 +307,9 @@ export function Stats({ projects }: { projects: Project[] }) {
         </article>
         <article>
           <h2>Words by week</h2>
+          {!weekly.length && (
+            <small>Weeks appear after your first writing session.</small>
+          )}
           {weekly.map(([k, v]) => (
             <button
               className="bar-row"
@@ -298,6 +356,9 @@ export function Stats({ projects }: { projects: Project[] }) {
         </article>
         <article>
           <h2>Active time by project</h2>
+          {!distribution.length && (
+            <small>No active intervals in this period.</small>
+          )}
           <div
             className="donut"
             style={{
@@ -322,15 +383,100 @@ export function Stats({ projects }: { projects: Project[] }) {
           ))}
         </article>
       </div>
-      <p className="definitions">
-        Active time adds intervals of up to 60 seconds between edits in the same
-        chapter session. Rates use directly typed characters and words per
-        active minute. Churn is the share of removed characters that existed
-        when the chapter session opened. Replacements count as removals and
-        additions. Words use Unicode word boundaries. A new nonempty text block
-        counts as a paragraph. Dates use local time at the edit; weeks begin
-        Monday.
-      </p>
+      <h2>Writing totals</h2>
+      <div className="metrics secondary">
+        {metrics.slice(4).map(([k, v]) => (
+          <div key={k}>
+            <small>{k}</small>
+            <strong>{v}</strong>
+          </div>
+        ))}
+      </div>
+      <h2>Chapter activity</h2>
+      <div className="activity-list">
+        {group(
+          rows,
+          (r) => r.root + "\n" + r.doc,
+          (r) => r.typed,
+        )
+          .sort((a, b) => b[1] - a[1])
+          .map(([key, v]) => {
+            const [base, id] = key.split("\n");
+            const p = projects.find((p) => p.root === base),
+              i = p?.items.find((i) => i.id === id);
+            return (
+              <button
+                key={key}
+                onClick={() => {
+                  setRoot(base);
+                  setDoc(key);
+                }}
+              >
+                <span>
+                  {p?.meta.name} / {i?.path || "Deleted chapter"}
+                </span>
+                <strong>{number(v)} typed</strong>
+              </button>
+            );
+          })}
+      </div>
+      {sessionRows.size > 0 && (
+        <>
+          <h2>Recent writing sessions</h2>
+          <div className="activity-list">
+            {[...sessionRows.entries()]
+              .sort((a, b) => b[1].time - a[1].time)
+              .slice(0, 12)
+              .map(([id, s]) => (
+                <button
+                  key={id}
+                  onClick={() => {
+                    setRoot(s.root);
+                    setDoc(s.root + "\n" + s.doc);
+                    setDay(dayKey(new Date(s.time)));
+                  }}
+                >
+                  <span>
+                    {new Date(s.time).toLocaleString(undefined, {
+                      month: "short",
+                      day: "numeric",
+                      hour: "numeric",
+                      minute: "2-digit",
+                    })}
+                  </span>
+                  <span>
+                    {number(s.typed)} characters · {duration(s.active)}
+                  </span>
+                </button>
+              ))}
+          </div>
+        </>
+      )}
+      <button className="metric-help" onClick={() => setDetails(true)}>
+        How statistics are counted
+      </button>
+      {details && (
+        <Sheet
+          title="How statistics are counted"
+          close={() => setDetails(false)}
+        >
+          {" "}
+          <p className="definitions">
+            Active time adds intervals of up to 60 seconds between edits in the
+            same chapter session. Rates use directly typed characters and words
+            per active minute. Churn is the share of removed characters that
+            existed when the chapter session opened. Replacements count as
+            removals and additions. Words use Unicode word boundaries. A new
+            nonempty text block counts as a paragraph. Dates use local time at
+            the edit; weeks begin Monday.
+          </p>
+          <p>
+            Gross words include typed and pasted words. Undo, redo, imports and
+            external changes affect net words. Imports and external changes add
+            no typing time. A single edit has no measurable interval.
+          </p>
+        </Sheet>
+      )}
     </div>
   );
 }

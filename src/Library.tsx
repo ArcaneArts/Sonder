@@ -9,6 +9,7 @@ import {
   MoreHorizontal,
   Plus,
   Trash2,
+  FileInput,
 } from "lucide-react";
 import { NameDialog, Sheet } from "./Dialog";
 import * as disk from "./files";
@@ -24,6 +25,7 @@ import {
   type Project,
 } from "./projects";
 type Props = {
+  flush: () => Promise<void>;
   projects: Project[];
   p: Project | undefined;
   folder: string;
@@ -35,6 +37,7 @@ type Props = {
   selectProject: (p: Project) => Promise<void>;
 };
 export function Library({
+  flush,
   projects,
   p,
   folder,
@@ -64,6 +67,7 @@ export function Library({
   }
   async function finishMove(to: string, name: string, trash = false) {
     if (!p || !item) return;
+    await flush();
     const next = await relocate(p, item, to, name, trash);
     update(next);
     await selectProject(next);
@@ -94,6 +98,21 @@ export function Library({
           <div className="rail-heading">
             <span>{folder ? disk.leaf(folder) : "Manuscript"}</span>
             <div>
+              <button
+                title="Import files"
+                aria-label="Import files"
+                onClick={() =>
+                  void (async () => {
+                    await flush();
+                    await disk.importFiles(
+                      folder ? p.root + "/" + folder : p.root,
+                    );
+                    update(await openProject(p.root));
+                  })().catch((e) => showError(String(e)))
+                }
+              >
+                <FileInput />
+              </button>
               <button
                 title="New folder"
                 aria-label="New folder"

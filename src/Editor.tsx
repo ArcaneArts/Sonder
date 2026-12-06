@@ -5,7 +5,7 @@ import { Markdown } from "@tiptap/markdown";
 import { Extension } from "@tiptap/core";
 import { Plugin } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
-import type { Node } from "@tiptap/pm/model";
+import { projection } from "./manuscript";
 import {
   Bold,
   Italic,
@@ -21,35 +21,12 @@ import {
   Code2,
 } from "lucide-react";
 import { NameDialog, Sheet } from "./Dialog";
-import { WritingSession, words, type Kind } from "./activity";
+import { WritingSession, words, type Kind, type EditRange } from "./activity";
 import { anchor, recover, remap } from "./anchors";
 import { Draft } from "./drafts";
 import type { Note } from "./projects";
 import { leaf } from "./files";
 
-function projection(doc: Node) {
-  let text = "";
-  const positions: number[] = [];
-  let blocks = 0;
-  doc.descendants((n, pos) => {
-    if (n.isTextblock) {
-      if (blocks++) text += "\n";
-      positions[text.length] = pos + 1;
-    }
-    if (n.isText) {
-      const value = n.text || "";
-      for (let i = 0; i <= value.length; i++)
-        positions[text.length + i] = pos + i;
-      text += value;
-    }
-    if (n.type.name === "hardBreak") {
-      positions[text.length] = pos;
-      text += "\n";
-      positions[text.length] = pos + 1;
-    }
-  });
-  return { text, positions };
-}
 function offset(positions: number[], pos: number) {
   let i = 0;
   while (i + 1 < positions.length && positions[i + 1] <= pos) i++;
@@ -80,6 +57,7 @@ export function Manuscript({
     session = useRef<WritingSession | null>(null),
     kind = useRef<Kind>("typing"),
     origin = useRef<number | undefined>(undefined);
+  const range = useRef<EditRange | undefined>(undefined);
   const typed = useRef(0),
     composing = useRef(false);
   function change(body: string, text: string) {
@@ -92,14 +70,22 @@ export function Manuscript({
         kind.current,
         Date.now(),
         origin.current,
+        range.current,
       ) ?? null;
-    notes.current = remap(notes.current, before, text, origin.current);
+    notes.current = remap(
+      notes.current,
+      before,
+      text,
+      origin.current,
+      range.current,
+    );
     previous.current = text;
     kind.current = "typing";
     origin.current = undefined;
+    range.current = undefined;
     if (event) typed.current += event.typed;
     draft.edit(body, notes.current, event);
-    setCount(words(text));
+    if (event) setCount((v) => v + event.net);
   }
   const editor = useEditor(
     {
@@ -124,13 +110,31 @@ export function Manuscript({
                             positions[n.from] != null &&
                             positions[n.to] != null,
                         )
-                        .map((n) =>
+                        .flatMap((n) => [
+                          Decoration.widget(
+                            positions[n.from],
+                            () => {
+                              const marker = document.createElement("button");
+                              marker.className = "gutter-note";
+                              marker.type = "button";
+                              marker.setAttribute(
+                                "aria-label",
+                                "Open note on " + n.quote,
+                              );
+                              marker.onclick = () => {
+                                setSelected(n.id);
+                                setRail(true);
+                              };
+                              return marker;
+                            },
+                            { key: n.id, side: -1 },
+                          ),
                           Decoration.inline(
                             positions[n.from],
                             positions[n.to],
                             { class: "passage", "data-note": n.id },
                           ),
-                        ),
+                        ]),
                     );
                   },
                 },
@@ -149,7 +153,14 @@ export function Manuscript({
           spellcheck: "true",
         },
         handleDOMEvents: {
-          beforeinput: (_v, e) => {
+          beforeinput: (v, e) => {
+            if (!composing.current) {
+              const { positions } = projection(v.state.doc);
+              range.current = {
+                from: offset(positions, v.state.selection.from),
+                to: offset(positions, v.state.selection.to),
+              };
+            }
             const t = e.inputType;
             kind.current =
               t.includes("Paste") || t.includes("Drop")
@@ -171,7 +182,12 @@ export function Manuscript({
             kind.current = "paste";
             return false;
           },
-          compositionstart: () => {
+          compositionstart: (v) => {
+            const { positions } = projection(v.state.doc);
+            range.current = {
+              from: offset(positions, v.state.selection.from),
+              to: offset(positions, v.state.selection.to),
+            };
             composing.current = true;
             return false;
           },
@@ -218,6 +234,14 @@ export function Manuscript({
       onUpdate: ({ editor: e, transaction }) => {
         if (sourceRef.current || composing.current) return;
         const old = projection(transaction.before);
+        if (!range.current && transaction.steps.length === 1) {
+          transaction.steps[0].getMap().forEach((a, b) => {
+            range.current = {
+              from: offset(old.positions, a),
+              to: offset(old.positions, b),
+            };
+          });
+        }
         origin.current = offset(
           old.positions,
           transaction.before.content.findDiffStart(e.state.doc.content) ?? 0,
@@ -430,9 +454,20 @@ export function Manuscript({
             onPaste={() => {
               kind.current = "paste";
             }}
+            onCompositionStart={() => {
+              composing.current = true;
+            }}
+            onCompositionEnd={(e) => {
+              composing.current = false;
+              change(e.currentTarget.value, e.currentTarget.value);
+            }}
             onChange={(e) => {
+              const inputType = (e.nativeEvent as InputEvent).inputType || "";
+              if (inputType === "historyUndo") kind.current = "undo";
+              else if (inputType === "historyRedo") kind.current = "redo";
+              else if (inputType.startsWith("delete")) kind.current = "delete";
               setRaw(e.target.value);
-              change(e.target.value, e.target.value);
+              if (!composing.current) change(e.target.value, e.target.value);
             }}
           />
         ) : (
@@ -497,6 +532,7 @@ export function Manuscript({
       )}
       {dialog === "note" && (
         <Sheet
+          deliberate
           title={editing ? "Edit note" : "Passage note"}
           close={() => setDialog("")}
         >

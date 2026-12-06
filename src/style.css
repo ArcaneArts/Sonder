@@ -647,3 +647,73 @@ blockquote {
     scroll-behavior: auto !important;
   }
 }
+.filter-summary {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.filter-summary > button {
+  background: var(--surface);
+}
+.filter-dialog {
+  display: grid;
+  gap: 10px;
+  margin-top: 18px;
+}
+.tiptap {
+  position: relative;
+}
+.gutter-note {
+  position: absolute;
+  left: -24px;
+  color: var(--accent);
+  font:
+    18px Georgia,
+    serif;
+  padding: 2px 4px;
+}
+.gutter-note:hover {
+  color: var(--fg);
+}
+@media (max-width: 639px) {
+  .gutter-note {
+    left: -18px;
+    font-size: 15px;
+    padding: 2px;
+  }
+}
+.activity-list {
+  display: grid;
+  gap: 3px;
+}
+.activity-list button {
+  justify-content: space-between;
+}
+.activity-list strong {
+  font-weight: 500;
+  color: var(--muted);
+}
+.metric-help {
+  margin-top: 18px;
+  color: var(--muted);
+}
+.stats h2 {
+  font-size: 20px;
+}
+.metrics:not(.secondary) strong {
+  font:
+    clamp(30px, 4vw, 50px)/1.35 Georgia,
+    serif;
+}
+.stats .secondary {
+  margin-top: 12px;
+}
+.stats > .charts article {
+  overflow: auto;
+  max-height: 380px;
+}
+
+.gutter-note:before {
+  content: "❧";
+}

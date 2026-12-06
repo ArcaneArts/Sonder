@@ -1,21 +1,24 @@
-import { isTauri } from "@tauri-apps/api/core";
-import { documentDir, join } from "@tauri-apps/api/path";
+import { invoke, isTauri } from "@tauri-apps/api/core";
+
 import * as fs from "@tauri-apps/plugin-fs";
 import { open } from "@tauri-apps/plugin-dialog";
-import { openPath } from "@tauri-apps/plugin-opener";
+
 import { registerPlugin } from "@capacitor/core";
 type Entry = { name: string; folder: boolean };
 const ios = registerPlugin<{
-  pick(): Promise<{ path?: string; name?: string }>;
+  pick(options?: {
+    destination: string;
+  }): Promise<{ path?: string; name?: string }>;
   perform(args: {
     op: string;
     path: string;
     to?: string;
+    base?: string;
     data?: string;
-  }): Promise<{ data: string; rows: Entry[] }>;
+  }): Promise<{ data: string; rows: Entry[]; saved: boolean }>;
 }>("ProjectFiles");
 export async function library() {
-  const path = isTauri() ? await join(await documentDir(), "Sonder") : "Sonder";
+  const path = isTauri() ? await invoke<string>("library_path") : "Sonder";
   await mkdir(path);
   return path;
 }
@@ -59,11 +62,37 @@ export function move(path: string, to: string) {
     : ios.perform({ op: "move", path, to });
 }
 export function preview(path: string) {
-  return isTauri() ? openPath(path) : ios.perform({ op: "preview", path });
+  return isTauri()
+    ? invoke("preview_file", { path })
+    : ios.perform({ op: "preview", path });
 }
 export function filename(value: string) {
   const name = value.trim();
   if (!name || /[/\\:\x00-\x1f]/.test(name) || name.startsWith("."))
     throw Error("Choose a name without path separators or a leading dot.");
   return name;
+}
+
+export async function importFiles(destination: string) {
+  if (!isTauri()) {
+    await ios.pick({ destination });
+    return;
+  }
+  const files = await open({ multiple: true });
+  if (!files) return;
+  for (const path of files) {
+    const name = filename(leaf(path));
+    if (
+      (await entries(destination)).some(
+        (e) => e.name.toLowerCase() === name.toLowerCase(),
+      )
+    )
+      throw Error(name + " already exists.");
+    await fs.copyFile(path, destination + "/" + name);
+  }
+}
+
+export async function saveChapter(path: string, base: string, body: string) {
+  if (isTauri()) return invoke<boolean>("save_chapter", { path, base, body });
+  return (await ios.perform({ op: "save", path, base, data: body })).saved;
 }

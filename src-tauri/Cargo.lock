@@ -3150,6 +3150,8 @@ dependencies = [
 name = "sonder"
 version = "0.1.0"
 dependencies = [
+ "block2",
+ "objc2-foundation",
  "serde_json",
  "tauri",
  "tauri-build",
@@ -3157,6 +3159,7 @@ dependencies = [
  "tauri-plugin-fs",
  "tauri-plugin-opener",
  "tauri-plugin-persisted-scope",
+ "tempfile",
 ]
 
 [[package]]

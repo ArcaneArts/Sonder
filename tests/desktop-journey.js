@@ -1,0 +1,245 @@
+(async () => {
+  window.addEventListener("unhandledrejection", (e) => console.error(e.reason));
+  const emit = (message) =>
+    window.__TAURI_INTERNALS__.invoke("plugin:event|emit", {
+      event: "journey-result",
+      payload: message,
+    });
+  const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  async function wait(fn, label) {
+    for (let i = 0; i < 35; i++) {
+      const result = fn();
+      if (result) return result;
+      await delay(80);
+    }
+    throw Error(label + " | " + document.body.innerText.slice(-2200));
+  }
+  const visible = (e) => e.getClientRects().length > 0;
+  const button = (s, root = document) =>
+    wait(
+      () =>
+        Array.from(root.querySelectorAll("button")).find(
+          (e) =>
+            visible(e) &&
+            (e.getAttribute("aria-label") === s || e.textContent.trim() === s),
+        ),
+      s,
+    );
+  async function click(s, root) {
+    await window.__TAURI_INTERNALS__.invoke("plugin:event|emit", {
+      event: "journey-progress",
+      payload: s,
+    });
+    (await button(s, root)).click();
+    await delay(100);
+  }
+  async function input(selector, value) {
+    const e = await wait(() => document.querySelector(selector), selector);
+    const proto =
+      e.tagName === "TEXTAREA"
+        ? HTMLTextAreaElement.prototype
+        : HTMLInputElement.prototype;
+    Object.getOwnPropertyDescriptor(proto, "value").set.call(e, value);
+    e.dispatchEvent(new Event("input", { bubbles: true }));
+    return e;
+  }
+  const sheet = () => document.querySelector("[role=dialog]");
+  async function name(s, v, action) {
+    await click(s);
+    await input("[role=dialog] input", v);
+    await click(action, sheet());
+    await wait(() => !sheet(), "dialog close");
+  }
+  const editor = () => document.querySelector(".tiptap");
+  const text = "The shore remembers.";
+  try {
+    const saved = localStorage.getItem("journey-project");
+    if (window.journeyPhase === "reopen") {
+      await wait(
+        () => document.querySelector(".file-row"),
+        "opened copied library",
+      );
+      await click("Drafts");
+      await click("Tides.md");
+      await wait(() => editor()?.textContent.includes(text), "reopened prose");
+      await click("Passage notes");
+      await wait(
+        () => document.body.innerText.includes("Keep the opening"),
+        "reopened note",
+      );
+      if (sheet()) await click("Close", sheet());
+      await click("Stats");
+      await wait(
+        () =>
+          document.querySelector(".metrics strong")?.textContent !== "0" &&
+          document.querySelector(".metrics strong"),
+        "reopened activity",
+      );
+      await click("Write");
+      await click("Actions for Tides.md");
+      await name("Rename", "Shore.md", "Save");
+      await click("Actions for Shore.md");
+      await click("Move");
+      const destination = sheet().querySelector("select");
+      destination.value = "";
+      destination.dispatchEvent(new Event("change", { bubbles: true }));
+      await click("Move", sheet());
+      await wait(() => !sheet(), "move complete");
+      await click("Search");
+      await input("input[type=search]", "motif");
+      await wait(
+        () =>
+          document
+            .querySelector(".results button")
+            ?.textContent.includes("Shore.md"),
+        "renamed and moved note",
+      );
+      document.querySelector(".results button").click();
+      await wait(
+        () => document.querySelector(".notes"),
+        "open matching annotation",
+      );
+      if (sheet()) await click("Close", sheet());
+      await name("New project", "Second project", "Create project");
+      await wait(
+        () => editor() && editor().textContent === "",
+        "second chapter",
+      );
+      editor().focus();
+      document.execCommand("insertText", false, "The shore");
+      await click("Search");
+      await input("input[type=search]", "shore");
+      await wait(
+        () =>
+          new Set(
+            [...document.querySelectorAll(".results small")].map(
+              (e) => e.textContent.split(" / ")[0],
+            ),
+          ).size === 2,
+        "two project results",
+      );
+      const scope = document.querySelector('[aria-label="Search scope"]');
+      scope.selectedIndex = 1;
+      scope.dispatchEvent(new Event("change", { bubbles: true }));
+      await wait(
+        () => document.querySelectorAll(".results button").length === 1,
+        "current project results",
+      );
+      await click("Actions for Chapter 1.md");
+      await click("Delete");
+      await click("Delete", sheet());
+      await wait(() => !sheet(), "recoverable deletion");
+      await click("Search");
+      await input("input[type=search]", "shore");
+      await wait(
+        () =>
+          document.querySelector(".results button") &&
+          !document
+            .querySelector(".results")
+            .textContent.includes("Second project"),
+        "deleted chapter absent",
+      );
+      document.querySelector(".results button").click();
+      await wait(
+        () => editor()?.textContent.includes(text),
+        "search remaining chapter",
+      );
+      if (sheet()) await click("Close", sheet());
+      const projectRoot = localStorage.getItem("current");
+      await window.__TAURI_INTERNALS__.invoke(
+        "plugin:fs|write_text_file",
+        new TextEncoder().encode("Edited in another app"),
+        { headers: { path: encodeURIComponent(projectRoot + "/Shore.md") } },
+      );
+      await click("Markdown source");
+      await input("textarea.source", "A local revision");
+      await click("Stats");
+      await wait(
+        () =>
+          document
+            .querySelector("[role=alert]")
+            ?.textContent.includes("changed outside"),
+        "conflict recovery",
+      );
+      localStorage.removeItem("journey-project");
+      sessionStorage.removeItem("journey-reload");
+      await emit("passed");
+      return;
+    }
+    if (window.journeyPhase === "fixture") {
+      await click("Stats");
+      const value = (label) =>
+        Array.from(document.querySelectorAll(".metrics>div"))
+          .find((e) => e.querySelector("small")?.textContent === label)
+          ?.querySelector("strong")?.textContent;
+      for (const [label, expected] of Object.entries({
+        "Characters typed": "8",
+        "Net words": "+3",
+        "Characters per minute": "24",
+        "Words per minute": "6",
+        "Revision churn": "33.3%",
+        "Paragraphs produced": "2",
+        Sessions: "2",
+      }))
+        await wait(
+          () => value(label) === expected,
+          label + " expected " + expected,
+        );
+      await click("Filter statistics");
+      const sel = document.querySelector(
+        'select[aria-label="Statistics project"]',
+      );
+      sel.selectedIndex = 1;
+      sel.dispatchEvent(new Event("change", { bubbles: true }));
+      await click("Done");
+      await wait(() => value("Characters typed") === "5", "project filter");
+      await emit("passed");
+      return;
+    }
+    const project = "Sonder QA " + Date.now();
+    localStorage.setItem("journey-project", project);
+    await name("New project", project, "Create project");
+    await name("New folder", "Drafts", "Create");
+    await name("New chapter", "Tides", "Create");
+    const ed = await wait(() => editor(), "editor");
+    ed.focus();
+    document.execCommand("insertText", false, text);
+    await wait(() => ed.textContent === text, "typing");
+    let range = document.createRange();
+    range.selectNodeContents(ed.querySelector("p"));
+    const selection = getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    document.dispatchEvent(new Event("selectionchange"));
+    await delay(150);
+    await click("Bold");
+    await wait(() => ed.querySelector("strong"), "rich formatting");
+    await click("Add note");
+    await input("[role=dialog] textarea", "Keep the opening");
+    await input("[role=dialog] input", "motif");
+    await click("Save highlight");
+    await wait(
+      () => document.body.innerText.includes("Keep the opening"),
+      "annotation",
+    );
+    await click("Search");
+    await input("input[type=search]", "motif");
+    await wait(
+      () => document.querySelector(".results button"),
+      "SQLite search",
+    );
+    document.querySelector(".results button").click();
+    await wait(() => editor()?.textContent === text, "search navigation");
+    await click("Stats");
+    await wait(
+      () =>
+        document.querySelector(".metrics strong")?.textContent ===
+        String(text.length),
+      "direct character count",
+    );
+    await click("Write");
+    await emit("passed");
+  } catch (e) {
+    await emit(String(e));
+  }
+})();

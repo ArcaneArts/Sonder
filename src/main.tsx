@@ -14,7 +14,7 @@ import { Manuscript } from "./Editor";
 import { Search, type Jump } from "./Search";
 import { Stats } from "./Stats";
 import { Sheet } from "./Dialog";
-import { Draft } from "./drafts";
+import { Draft, observeText } from "./drafts";
 import { read } from "./files";
 import {
   openProject,
@@ -57,20 +57,24 @@ function App() {
         notes(p, chosen.id),
       ]);
       if (stamp !== request.current) return;
-      next = new Draft(p, chosen, body, list, setStatus);
+      next = new Draft(p, chosen, body, list, setStatus, (project, message) => {
+        update(project);
+        setError(message);
+      });
       next.restore();
       await next.flush();
+      await observeText(next.project, next.item.id, next.body);
     }
     if (stamp !== request.current) return;
     current.current = next;
-    setProject(p);
+    setProject(next?.project ?? p);
     setDraft(next);
     setJump(j);
     setFolder(chosen ? parent(chosen.path) : "");
     setView("Write");
     setStatus("");
     localStorage.setItem("current", p.root);
-    localStorage.setItem("chapter:" + p.root, chosen?.id || "");
+    localStorage.setItem("chapter:" + p.root, next?.item.id || "");
   }
   async function selectProject(p: Project) {
     await choose(
@@ -141,6 +145,7 @@ function App() {
   );
   const library = (
     <Library
+      flush={() => current.current?.flush() ?? Promise.resolve()}
       projects={projects}
       p={project}
       active={draft?.item.id}

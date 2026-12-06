@@ -1,0 +1,143 @@
+import {
+  mkdtemp,
+  mkdir,
+  readFile,
+  writeFile,
+  readdir,
+  cp,
+  rm,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { execFileSync } from "node:child_process";
+import assert from "node:assert/strict";
+import { WritingSession } from "../src/activity.ts";
+const sandbox = await mkdtemp(join(tmpdir(), "sonder-journey-"));
+let copy;
+function run(library, phase, width = 1200) {
+  execFileSync("src-tauri/target/debug/examples/desktop_journey", [], {
+    timeout: 90000,
+    stdio: "inherit",
+    env: {
+      ...process.env,
+      SONDER_TEST_LIBRARY: library,
+      SONDER_TEST_PHASE: phase,
+      SONDER_TEST_WIDTH: String(width),
+    },
+  });
+}
+try {
+  execFileSync(
+    "cargo",
+    [
+      "build",
+      "--features",
+      "tauri/custom-protocol",
+      "--manifest-path",
+      "src-tauri/Cargo.toml",
+      "--example",
+      "desktop_journey",
+    ],
+    { stdio: "inherit" },
+  );
+  const library = join(sandbox, "Library");
+  await mkdir(library);
+  run(library, "write");
+  const [name] = await readdir(library),
+    project = join(library, name);
+  assert.equal(
+    await readFile(join(project, "Drafts/Tides.md"), "utf8"),
+    "**The shore remembers.**",
+  );
+  // Exercise portability by restarting the native process in a fresh library containing only the copied project.
+  copy = await mkdtemp(
+    join(process.env.SONDER_COPY_PARENT || sandbox, "Sonder portability-"),
+  );
+  await cp(project, join(copy, name), { recursive: true });
+  run(copy, "reopen", 820);
+  assert.equal(
+    await readFile(join(copy, name, "Shore.md"), "utf8"),
+    "Edited in another app",
+  );
+  const conflict = (await readdir(join(copy, name))).find((f) =>
+    f.endsWith(".conflict.md"),
+  );
+  assert.ok(conflict);
+  assert.match(
+    await readFile(join(copy, name, conflict), "utf8"),
+    /A local revision/,
+  );
+  const fixture = join(sandbox, "history");
+  await mkdir(fixture);
+  const sun = new Date(2026, 11, 6, 12).getTime(),
+    mon = new Date(2026, 11, 7, 12).getTime();
+  for (const [name, initial, final, ops] of [
+    [
+      "A",
+      "",
+      "Sea 🌊\nSalt wind",
+      [
+        ["Sea", "typing", sun],
+        ["Sea 🌊", "typing", sun + 10000],
+        ["Sea 🌊\nSalt wind", "paste", sun + 80000],
+      ],
+    ],
+    [
+      "B",
+      "Sea",
+      "Sky",
+      [
+        ["Sky", "replace", mon],
+        ["Sea", "undo", mon + 5000],
+        ["Sky", "redo", mon + 10000],
+      ],
+    ],
+  ]) {
+    const doc = crypto.randomUUID(),
+      projectId = crypto.randomUUID(),
+      session = new WritingSession(initial);
+    let before = initial;
+    const rows = [];
+    for (const [after, kind, time] of ops) {
+      rows.push(
+        session.record(
+          doc,
+          before,
+          after,
+          kind,
+          time,
+          0,
+          name === "B" ? { from: 0, to: 3 } : undefined,
+        ),
+      );
+      before = after;
+    }
+    const p = join(fixture, name);
+    await mkdir(join(p, ".sonder/activity"), { recursive: true });
+    await writeFile(join(p, "Chapter.md"), final);
+    await writeFile(
+      join(p, ".sonder/project.json"),
+      JSON.stringify({
+        version: 1,
+        id: projectId,
+        name,
+        files: { "Chapter.md": doc },
+      }),
+    );
+    await writeFile(
+      join(p, ".sonder/activity/events.json"),
+      JSON.stringify(rows),
+    );
+    // Provide the receipt a normal completed save leaves, so reopening does not import the fixture a second time.
+    const { snapshot } = await import("../src/activity.ts");
+    await mkdir(join(p, ".sonder/state"));
+    await writeFile(
+      join(p, ".sonder/state", doc + ".json"),
+      JSON.stringify(await snapshot(final, final, crypto.randomUUID())),
+    );
+  }
+  run(fixture, "fixture");
+} finally {
+  if (copy) await rm(copy, { recursive: true, force: true });
+  await rm(sandbox, { recursive: true, force: true });
+}

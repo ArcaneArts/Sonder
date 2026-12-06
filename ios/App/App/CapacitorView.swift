@@ -1,100 +1,185 @@
-import SwiftUI
 import Capacitor
-import UniformTypeIdentifiers
 import QuickLook
+import SwiftUI
+import UniformTypeIdentifiers
 
 public struct CapacitorView: UIViewControllerRepresentable {
-    public func makeUIViewController(context: Context) -> CAPBridgeViewController { StudioBridge() }
-    public func updateUIViewController(_ vc: CAPBridgeViewController, context: Context) {}
+  public func makeUIViewController(context: Context) -> CAPBridgeViewController { StudioBridge() }
+  public func updateUIViewController(_ vc: CAPBridgeViewController, context: Context) {}
 }
 
 private final class StudioBridge: CAPBridgeViewController {
-    override func capacitorDidLoad() { bridge?.registerPluginInstance(ProjectFiles()) }
+  override func capacitorDidLoad() { bridge?.registerPluginInstance(ProjectFiles()) }
 }
 
 @objc(ProjectFiles)
-private final class ProjectFiles: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelegate, QLPreviewControllerDataSource {
-    let identifier = "ProjectFiles"
-    let jsName = "ProjectFiles"
-    let pluginMethods = ["pick", "perform"].compactMap { CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise) }
-    private var picking: CAPPluginCall?
-    private var preview: URL?
-    private let queue = DispatchQueue(label: "art.arcanearts.sonder.files")
+private final class ProjectFiles: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelegate,
+  QLPreviewControllerDataSource
+{
+  let identifier = "ProjectFiles"
+  let jsName = "ProjectFiles"
+  let pluginMethods = ["pick", "perform"].compactMap {
+    CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise)
+  }
+  private var picking: CAPPluginCall?
+  private var preview: URL?
+  private let queue = DispatchQueue(label: "art.arcanearts.sonder.files")
 
-    @objc func pick(_ call: CAPPluginCall) {
-        DispatchQueue.main.async {
-            self.picking = call
-            let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.folder])
-            picker.delegate = self
-            self.bridge?.viewController?.present(picker, animated: true)
+  @objc func pick(_ call: CAPPluginCall) {
+    DispatchQueue.main.async {
+      self.picking = call
+      let imports = call.getString("destination") != nil
+      let picker = UIDocumentPickerViewController(
+        forOpeningContentTypes: imports ? [.item] : [.folder], asCopy: imports)
+      picker.allowsMultipleSelection = imports
+      picker.delegate = self
+      self.bridge?.viewController?.present(picker, animated: true)
+    }
+  }
+  func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+    picking?.resolve()
+    picking = nil
+  }
+  func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL])
+  {
+    defer { picking = nil }
+    guard let url = urls.first else {
+      picking?.resolve()
+      return
+    }
+    if let destination = picking?.getString("destination") {
+      do {
+        let parts = destination.components(separatedBy: "/")
+        guard let first = parts.first, !parts.contains("..") else {
+          throw CocoaError(.fileWriteInvalidFileName)
         }
-    }
-    func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
-        picking?.resolve(); picking = nil
-    }
-    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
-        defer { picking = nil }
-        guard let url = urls.first else { picking?.resolve(); return }
-        let access = url.startAccessingSecurityScopedResource()
-        defer { if access { url.stopAccessingSecurityScopedResource() } }
-        do {
-            let bookmark = try url.bookmarkData(options: .minimalBookmark, includingResourceValuesForKeys: nil, relativeTo: nil)
-            let key = UUID().uuidString
-            UserDefaults.standard.set(bookmark, forKey: "folder." + key)
-            picking?.resolve(["path": "@" + key, "name": url.lastPathComponent])
-        } catch { picking?.reject(error.localizedDescription) }
-    }
-    private func root(_ name: String) throws -> URL {
-        if name == "Sonder" {
-            return FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("Sonder")
+        let base = try root(first)
+        let access = base.startAccessingSecurityScopedResource()
+        defer { if access { base.stopAccessingSecurityScopedResource() } }
+        let folder = parts.dropFirst().reduce(base) { $0.appendingPathComponent($1) }
+        for file in urls {
+          try FileManager.default.copyItem(
+            at: file, to: folder.appendingPathComponent(file.lastPathComponent))
         }
-        guard name.hasPrefix("@"), let data = UserDefaults.standard.data(forKey: "folder." + name.dropFirst()) else { throw CocoaError(.fileReadNoPermission) }
-        var stale = false
-        return try URL(resolvingBookmarkData: data, options: [], relativeTo: nil, bookmarkDataIsStale: &stale)
+        picking?.resolve()
+      } catch { picking?.reject(error.localizedDescription) }
+      return
     }
-    @objc func perform(_ call: CAPPluginCall) {
-        queue.async {
+    let local = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+      .appendingPathComponent("Sonder").standardizedFileURL.path
+    if url.standardizedFileURL.path.hasPrefix(local + "/") {
+      let relative = String(url.standardizedFileURL.path.dropFirst(local.count + 1))
+      picking?.resolve(["path": "Sonder/" + relative, "name": url.lastPathComponent])
+      return
+    }
+    let access = url.startAccessingSecurityScopedResource()
+    defer { if access { url.stopAccessingSecurityScopedResource() } }
+    do {
+      let bookmark = try url.bookmarkData(
+        options: .minimalBookmark, includingResourceValuesForKeys: nil, relativeTo: nil)
+      let known =
+        UserDefaults.standard.dictionary(forKey: "chosenFolders") as? [String: String] ?? [:]
+      let key = known[url.standardizedFileURL.path] ?? UUID().uuidString
+      var updated = known
+      updated[url.standardizedFileURL.path] = key
+      UserDefaults.standard.set(updated, forKey: "chosenFolders")
+      UserDefaults.standard.set(bookmark, forKey: "folder." + key)
+      picking?.resolve(["path": "@" + key, "name": url.lastPathComponent])
+    } catch { picking?.reject(error.localizedDescription) }
+  }
+  private func root(_ name: String) throws -> URL {
+    if name == "Sonder" {
+      return FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("Sonder")
+    }
+    guard name.hasPrefix("@"),
+      let data = UserDefaults.standard.data(forKey: "folder." + name.dropFirst())
+    else { throw CocoaError(.fileReadNoPermission) }
+    var stale = false
+    return try URL(
+      resolvingBookmarkData: data, options: [], relativeTo: nil, bookmarkDataIsStale: &stale)
+  }
+  @objc func perform(_ call: CAPPluginCall) {
+    queue.async {
+      do {
+        let parts = (call.getString("path") ?? "").components(separatedBy: "/")
+        guard let first = parts.first, !parts.contains(".."), !parts.contains(".") else {
+          throw CocoaError(.fileReadInvalidFileName)
+        }
+        let base = try self.root(first)
+        let access = base.startAccessingSecurityScopedResource()
+        defer { if access { base.stopAccessingSecurityScopedResource() } }
+        let url = parts.dropFirst().reduce(base) { $0.appendingPathComponent($1) }
+        let manager = FileManager.default
+        switch call.getString("op") {
+        case "mkdir": try manager.createDirectory(at: url, withIntermediateDirectories: true)
+        case "read":
+          call.resolve(["data": try String(contentsOf: url, encoding: .utf8)])
+          return
+        case "list":
+          let items = try manager.contentsOfDirectory(
+            at: url, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+          let rows: [[String: Any]] = try items.compactMap {
+            let v = try $0.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+            if v.isSymbolicLink == true { return nil }
+            return ["name": $0.lastPathComponent, "folder": v.isDirectory == true]
+          }
+          call.resolve(["rows": rows])
+          return
+        case "save":
+          var coordinationError: NSError?
+          var writeError: Error?
+          var saved = false
+          NSFileCoordinator().coordinate(
+            writingItemAt: url, options: .forReplacing, error: &coordinationError
+          ) { target in
             do {
-                let parts = (call.getString("path") ?? "").components(separatedBy: "/")
-                guard let first = parts.first, !parts.contains(".."), !parts.contains(".") else { throw CocoaError(.fileReadInvalidFileName) }
-                let base = try self.root(first)
-                let access = base.startAccessingSecurityScopedResource()
-                defer { if access { base.stopAccessingSecurityScopedResource() } }
-                let url = parts.dropFirst().reduce(base) { $0.appendingPathComponent($1) }
-                let manager = FileManager.default
-                switch call.getString("op") {
-                case "mkdir": try manager.createDirectory(at: url, withIntermediateDirectories: true)
-                case "read": call.resolve(["data": try String(contentsOf: url, encoding: .utf8)]); return
-                case "list":
-                    let items = try manager.contentsOfDirectory(at: url, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey])
-                    let rows: [[String: Any]] = try items.compactMap {
-                        let v = try $0.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
-                        if v.isSymbolicLink == true { return nil }
-                        return ["name": $0.lastPathComponent, "folder": v.isDirectory == true]
-                    }
-                    call.resolve(["rows": rows]); return
-                case "write": try (call.getString("data") ?? "").write(to: url, atomically: true, encoding: .utf8)
-                case "move":
-                    let dest = (call.getString("to") ?? "").components(separatedBy: "/")
-                    guard dest.first == first, !dest.contains("..") else { throw CocoaError(.fileWriteNoPermission) }
-                    try manager.moveItem(at: url, to: dest.dropFirst().reduce(base) { $0.appendingPathComponent($1) })
-                case "preview":
-                    let temp = manager.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-                    try manager.createDirectory(at: temp, withIntermediateDirectories: true)
-                    let copy = temp.appendingPathComponent(url.lastPathComponent)
-                    try manager.copyItem(at: url, to: copy)
-                    DispatchQueue.main.async {
-                        self.preview = copy
-                        let viewer = QLPreviewController()
-                        viewer.dataSource = self
-                        self.bridge?.viewController?.present(viewer, animated: true)
-                    }
-                default: throw CocoaError(.featureUnsupported)
-                }
-                call.resolve()
-            } catch { call.reject(error.localizedDescription) }
+              let current = try String(contentsOf: target, encoding: .utf8)
+              let body = call.getString("data") ?? ""
+              if current == body {
+                saved = true
+                return
+              }
+              guard current == call.getString("base") else { return }
+              try body.write(to: target, atomically: true, encoding: .utf8)
+              saved = true
+            } catch let error as NSError
+              where error.domain == NSCocoaErrorDomain && error.code == NSFileReadNoSuchFileError
+            {
+              saved = false
+            } catch { writeError = error }
+          }
+          if let error = coordinationError ?? (writeError as NSError?) { throw error }
+          call.resolve(["saved": saved])
+          return
+        case "write":
+          try (call.getString("data") ?? "").write(to: url, atomically: true, encoding: .utf8)
+        case "move":
+          let dest = (call.getString("to") ?? "").components(separatedBy: "/")
+          guard dest.first == first, !dest.contains("..") else {
+            throw CocoaError(.fileWriteNoPermission)
+          }
+          try manager.moveItem(
+            at: url, to: dest.dropFirst().reduce(base) { $0.appendingPathComponent($1) })
+        case "preview":
+          let temp = manager.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+          try manager.createDirectory(at: temp, withIntermediateDirectories: true)
+          let copy = temp.appendingPathComponent(url.lastPathComponent)
+          try manager.copyItem(at: url, to: copy)
+          DispatchQueue.main.async {
+            self.preview = copy
+            let viewer = QLPreviewController()
+            viewer.dataSource = self
+            self.bridge?.viewController?.present(viewer, animated: true)
+          }
+        default: throw CocoaError(.featureUnsupported)
         }
+        call.resolve()
+      } catch { call.reject(error.localizedDescription) }
     }
-    func numberOfPreviewItems(in controller: QLPreviewController) -> Int { preview == nil ? 0 : 1 }
-    func previewController(_ controller: QLPreviewController, previewItemAt index: Int) -> QLPreviewItem { preview! as NSURL }
+  }
+  func numberOfPreviewItems(in controller: QLPreviewController) -> Int { preview == nil ? 0 : 1 }
+  func previewController(_ controller: QLPreviewController, previewItemAt index: Int)
+    -> QLPreviewItem
+  { preview! as NSURL }
 }

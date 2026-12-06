@@ -1,4 +1,4 @@
-import { difference } from "./activity.ts";
+import { difference, type EditRange } from "./activity.ts";
 import type { Note } from "./projects";
 export function anchor(
   body: string,
@@ -50,8 +50,9 @@ export function remap(
   before: string,
   after: string,
   preferred?: number,
+  exact?: EditRange,
 ): Note[] {
-  const d = difference(before, after, preferred),
+  const d = difference(before, after, preferred, exact),
     offset = d.added.length - d.removed.length;
   return notes.map((n) => {
     if (n.detached) return n;
@@ -61,7 +62,7 @@ export function remap(
       to += offset;
     } else if (d.start < to) {
       if (d.start <= from && d.end >= to) return { ...n, detached: true };
-      from = Math.min(from, Math.max(d.start, from + offset));
+      if (d.start < from) from = d.start + d.added.length;
       to = d.end < to ? to + offset : d.start;
       if (to <= from) return { ...n, detached: true };
     }

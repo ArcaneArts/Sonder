@@ -11,8 +11,6 @@
     "fs:allow-write-text-file",
     "fs:allow-mkdir",
     "fs:allow-rename",
-    "fs:allow-exists",
-    "fs:allow-remove",
     {
       "identifier": "fs:scope",
       "allow": [
@@ -24,14 +22,6 @@
         }
       ]
     },
-    "opener:allow-open-path",
-    {
-      "identifier": "opener:allow-open-path",
-      "allow": [
-        {
-          "path": "$DOCUMENT/Sonder/**"
-        }
-      ]
-    }
+    "fs:allow-copy-file"
   ]
 }

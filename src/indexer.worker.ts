@@ -3,7 +3,7 @@ import wasm from "sql.js/dist/sql-wasm.wasm?url";
 const database = init({ locateFile: () => wasm }).then((SQL) => {
   const db = new SQL.Database();
   db.run(
-    "CREATE TABLE passages(root TEXT, doc TEXT, path TEXT, passage TEXT, note TEXT, offset INTEGER)",
+    "CREATE TABLE passages(root TEXT, doc TEXT, path TEXT, passage TEXT, note TEXT, offset INTEGER, folded TEXT)",
   );
   return db;
 });
@@ -21,9 +21,10 @@ self.onmessage = (e: MessageEvent<Request>) => {
         db.run("BEGIN");
         try {
           db.run("DELETE FROM passages");
-          const stmt = db.prepare("INSERT INTO passages VALUES(?,?,?,?,?,?)");
+          const stmt = db.prepare("INSERT INTO passages VALUES(?,?,?,?,?,?,?)");
           try {
-            for (const row of msg.rows) stmt.run(row);
+            for (const row of msg.rows)
+              stmt.run([...row, row[3].toLocaleLowerCase()]);
           } finally {
             stmt.free();
           }
@@ -35,11 +36,11 @@ self.onmessage = (e: MessageEvent<Request>) => {
         return;
       }
       const stmt = db.prepare(
-        "SELECT root,doc,path,passage,note,offset FROM passages WHERE (?='' OR root=?) AND instr(lower(passage),lower(?))>0 LIMIT 250",
+        "SELECT root,doc,path,passage,note,offset FROM passages WHERE (?='' OR root=?) AND instr(folded,?)>0 LIMIT 250",
       );
       const rows = [];
       try {
-        stmt.bind([msg.root, msg.root, msg.term]);
+        stmt.bind([msg.root, msg.root, msg.term.toLocaleLowerCase()]);
         while (stmt.step()) rows.push(stmt.get());
       } finally {
         stmt.free();

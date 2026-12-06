@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { Search as Glass } from "lucide-react";
+import { manuscriptText } from "./manuscript";
 import { read } from "./files";
 import { editable, notes, type Project, type Item } from "./projects";
 export type Jump = {
@@ -18,7 +19,9 @@ export function Search({
   current?: Project;
   choose: (p: Project, i: Item, j: Jump) => Promise<void>;
 }) {
-  const [term, setTerm] = useState(""),
+  const [term, setTerm] = useState(
+      () => sessionStorage.getItem("last-search") || "",
+    ),
     [scope, setScope] = useState(""),
     [rows, setRows] = useState<Row[]>([]),
     [error, setError] = useState(""),
@@ -44,7 +47,9 @@ export function Search({
           const base = [p.root, i.id, i.path] as const;
           data.push([...base, i.path, "", -1]);
           let offset = 0;
-          for (const line of (await read(p.root + "/" + i.path)).split("\n")) {
+          for (const line of manuscriptText(
+            await read(p.root + "/" + i.path),
+          ).split("\n")) {
             if (line.trim()) data.push([...base, line, "", offset]);
             offset += line.length + 1;
           }
@@ -79,7 +84,6 @@ export function Search({
   }, [term, scope, ready]);
   return (
     <div className="view">
-      <small>Library</small>
       <h1>Search</h1>
       <div className="filters">
         <label className="query">
@@ -90,7 +94,10 @@ export function Search({
             placeholder="Search manuscripts and notes"
             autoFocus
             value={term}
-            onChange={(e) => setTerm(e.target.value)}
+            onChange={(e) => {
+              setTerm(e.target.value);
+              sessionStorage.setItem("last-search", e.target.value);
+            }}
           />
         </label>
         <select
@@ -105,7 +112,9 @@ export function Search({
       {error && <p role="alert">{error}</p>}
       {term && (
         <small>
-          {ready ? rows.length + " results" : "Indexing manuscripts…"}
+          {ready
+            ? (rows.length === 250 ? "First 250" : rows.length) + " results"
+            : "Indexing manuscripts…"}
         </small>
       )}
       <div className="results">
@@ -120,9 +129,8 @@ export function Search({
                 void choose(p, i, {
                   text: term.trim(),
                   note: note || undefined,
-                  occurrence: 0,
+                  occurrence: Math.max(0, pos),
                   nonce: Date.now(),
-                  ...(!note && pos >= 0 ? { occurrence: undefined } : {}),
                 }).catch((e) => setError(String(e)))
               }
             >
