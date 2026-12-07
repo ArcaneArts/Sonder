@@ -42,7 +42,7 @@ private final class ProjectFiles: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerD
 {
   let identifier = "ProjectFiles"
   let jsName = "ProjectFiles"
-  let pluginMethods = ["pick", "perform", "signal"].compactMap {
+  let pluginMethods = ["pick", "perform", "signal", "share"].compactMap {
     CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise)
   }
   private var picking: CAPPluginCall?
@@ -156,6 +156,47 @@ private final class ProjectFiles: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerD
       UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [id])
       call.resolve()
     default: call.reject("Unknown signal")
+    }
+  }
+  // Exports go through the share sheet, which includes Save to Files, AirDrop and Mail.
+  @objc func share(_ call: CAPPluginCall) {
+    guard let name = call.getString("name"), !name.contains("/"), !name.hasPrefix("."),
+      let data = Data(base64Encoded: call.getString("data") ?? "")
+    else {
+      call.reject("The export arrived without its file.")
+      return
+    }
+    let folder = FileManager.default.temporaryDirectory
+      .appendingPathComponent("Exports").appendingPathComponent(UUID().uuidString)
+    let file = folder.appendingPathComponent(name)
+    do {
+      try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+      try data.write(to: file, options: .atomic)
+    } catch {
+      call.reject(error.localizedDescription)
+      return
+    }
+    DispatchQueue.main.async {
+      guard let host = self.bridge?.viewController else {
+        call.reject("Sonder couldn't show the share sheet.")
+        return
+      }
+      let sheet = UIActivityViewController(activityItems: [file], applicationActivities: nil)
+      if let popover = sheet.popoverPresentationController {
+        popover.sourceView = host.view
+        popover.sourceRect = CGRect(
+          x: host.view.bounds.midX, y: host.view.bounds.maxY - 60, width: 1, height: 1)
+        popover.permittedArrowDirections = []
+      }
+      sheet.completionWithItemsHandler = { activity, completed, _, error in
+        // Backing out of one destination keeps the sheet open, so wait for a finish or a close.
+        if activity != nil && !completed && error == nil { return }
+        try? FileManager.default.removeItem(at: folder)
+        if let error { call.reject(error.localizedDescription) } else {
+          call.resolve(["saved": completed, "activity": activity?.rawValue ?? ""])
+        }
+      }
+      host.present(sheet, animated: true)
     }
   }
   @objc func perform(_ call: CAPPluginCall) {

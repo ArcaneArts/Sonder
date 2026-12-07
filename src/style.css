@@ -140,8 +140,10 @@ button.primary {
   background: var(--fg);
   font-weight: 550;
 }
-button.primary:hover {
-  opacity: 0.85;
+@media (hover: hover) {
+  button.primary:hover {
+    opacity: 0.85;
+  }
 }
 .shell {
   display: flex;
@@ -1670,4 +1672,122 @@ blockquote {
 .setting-help {
   color: var(--muted);
   margin: -4px 0 12px;
+}
+
+/* Export */
+.view-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.view-heading h1 {
+  margin-bottom: 18px;
+}
+.view-heading button {
+  margin-bottom: 18px;
+  color: var(--muted);
+}
+.preference input {
+  width: min(52%, 190px);
+  padding: 6px 8px;
+}
+.export-form fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.segmented {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--hover);
+}
+.dialog .segmented label {
+  margin: 0;
+  position: relative;
+}
+.segmented input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  margin: 0;
+  cursor: pointer;
+}
+.segmented span {
+  display: block;
+  text-align: center;
+  padding: 7px 4px;
+  border-radius: 8px;
+  font-size: 13.5px;
+  color: var(--muted);
+  transition:
+    background 360ms cubic-bezier(0.16, 1, 0.3, 1),
+    color 360ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.segmented input:checked + span {
+  background: var(--bg);
+  color: var(--fg);
+  font-weight: 550;
+}
+.segmented input:focus-visible + span {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.export-form > .setting-help {
+  margin: 10px 2px 4px;
+}
+.status-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-top: 12px !important;
+}
+.status-filter legend {
+  padding: 0;
+  margin-bottom: 6px;
+}
+.dialog .status-filter label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  min-height: 32px;
+}
+.status-filter small {
+  font-variant-numeric: tabular-nums;
+}
+.export-preview {
+  margin-top: 18px;
+}
+.export-preview h3 {
+  margin: 0 0 6px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.export-preview h3 small {
+  font-weight: 400;
+}
+.export-preview ol {
+  margin: 0;
+  padding: 8px 0 8px 2.2em;
+  max-height: 200px;
+  overflow: auto;
+  border-radius: 10px;
+  background: var(--surface);
+  font-variant-numeric: tabular-nums;
+}
+.export-preview li {
+  padding: 3px 10px 3px 0;
+}
+.export-preview .placeholder {
+  color: var(--muted);
+}
+.export-done {
+  overflow-wrap: anywhere;
+  /* Lands above the sticky footer when scrolled into view. */
+  scroll-margin-bottom: 96px;
 }

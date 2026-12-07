@@ -53,6 +53,14 @@
   // Saves a screenshot when the runner sets SONDER_SHOTS; otherwise does nothing.
   async function shot(name, theme) {
     if (!window.journeyShots) return;
+    // Shots render offscreen, where CSS transitions and animations don't advance; show end states.
+    if (!document.getElementById("shot-still")) {
+      const still = document.createElement("style");
+      still.id = "shot-still";
+      still.textContent =
+        "*,*::before,*::after{transition:none!important;animation:none!important}";
+      document.head.append(still);
+    }
     if (theme) document.documentElement.dataset.theme = theme;
     await delay(700);
     const done = new Promise((resolve) => (window.journeyShotDone = resolve));
@@ -79,6 +87,8 @@
     }
     if (!window.journeyPhase.startsWith("sprint"))
       localStorage.removeItem("sprint");
+    if (!window.journeyPhase.startsWith("export"))
+      localStorage.removeItem("author");
     if (!window.journeyPhase.startsWith("focus")) {
       localStorage.removeItem("focus");
       localStorage.removeItem("focus.dim");
@@ -413,7 +423,9 @@
           (e) => e.textContent,
         );
       await wait(
-        () => names().join() === "Outline,Part One,Alpha.md,Beta.md,Gamma.md",
+        () =>
+          names().join() ===
+          "Outline,Export,Part One,Alpha.md,Beta.md,Gamma.md",
         "default sidebar order",
       );
       // Drag Beta above Alpha with the mouse.
@@ -440,7 +452,9 @@
       await wait(() => alpha.dataset.drop === "before", "drop indicator");
       pointer("pointerup", at(alpha, alpha.getBoundingClientRect().top + 3));
       await wait(
-        () => names().join() === "Outline,Part One,Beta.md,Alpha.md,Gamma.md",
+        () =>
+          names().join() ===
+          "Outline,Export,Part One,Beta.md,Alpha.md,Gamma.md",
         "dragged order",
       );
       // Move Gamma above Part One from the keyboard.
@@ -454,7 +468,9 @@
         }),
       );
       await wait(
-        () => names().join() === "Outline,Gamma.md,Part One,Beta.md,Alpha.md",
+        () =>
+          names().join() ===
+          "Outline,Export,Gamma.md,Part One,Beta.md,Alpha.md",
         "keyboard order",
       );
       await click("Outline", document.querySelector(".sidebar"));
@@ -940,6 +956,119 @@
       // Let WebKit write device storage before the process quits.
       await delay(1000);
       document.documentElement.dataset.theme = "system";
+      await emit("passed");
+      return;
+    }
+    if (window.journeyPhase.startsWith("export")) {
+      const reopen = window.journeyPhase === "export-reopen";
+      if (!reopen)
+        for (const k of [
+          "author",
+          "export.format",
+          "export.headings",
+          "export.paper",
+          "export.include",
+        ])
+          localStorage.removeItem(k);
+      await click("Novel");
+      await wait(
+        () =>
+          document.querySelector(".workspace-location strong")?.textContent ===
+          "Part One/Storm.md",
+        "first chapter in reading order",
+      );
+      if (innerWidth < 640) await click("Files");
+      await click("Export");
+      const rows = () =>
+        Array.from(sheet()?.querySelectorAll(".export-preview li") ?? []).map(
+          (li) => li.textContent,
+        );
+      const field = (label) =>
+        Array.from(sheet().querySelectorAll("label"))
+          .find((l) => l.textContent.trim().startsWith(label))
+          .querySelector("input, select");
+      const choose = (label, value) => {
+        const select = field(label);
+        Object.getOwnPropertyDescriptor(
+          HTMLSelectElement.prototype,
+          "value",
+        ).set.call(select, value);
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+      };
+      const status = (label) =>
+        Array.from(sheet().querySelectorAll(".status-filter label"))
+          .find((l) => l.textContent.startsWith(label))
+          .querySelector("input");
+      const format = (value) =>
+        sheet().querySelector(`input[name=format][value=${value}]`);
+      const exported = async (fmt, file) => {
+        format(fmt).click();
+        await delay(100);
+        await click(
+          "Export " + (fmt === "md" ? "Markdown" : fmt.toUpperCase()),
+          sheet(),
+        );
+        await wait(
+          () =>
+            sheet().querySelector("[role=status]")?.textContent.includes(file),
+          "saved " + file,
+        );
+      };
+      if (!reopen) {
+        await wait(
+          () =>
+            rows().join("|") ===
+            "Chapter 1 · Storm|Chapter 2 · The Long Arrival|Chapter 3 · Harbour",
+          "chapters in reading order with titles",
+        );
+        await input("[role=dialog] input[autocomplete=name]", "Mara Quinn");
+        await input("[role=dialog] .export-form > label input", "Low Water");
+        status("Idea").click();
+        choose("Chapter headings", "words-title");
+        await wait(
+          () =>
+            rows().join("|") ===
+            "Chapter One · Storm|Chapter Two · The Long Arrival",
+          "Idea chapters left out, spelled numbers",
+        );
+        await shot("export-sheet-dark", "dark");
+        await shot("export-sheet-light", "light");
+        await exported("docx", "Low Water.docx");
+        await exported("pdf", "Low Water.pdf");
+        await exported("epub", "Low Water.epub");
+        await exported("md", "Low Water.md");
+        await click("Close", sheet());
+        await wait(() => !sheet(), "export sheet closes");
+        await click("Settings");
+        await wait(
+          () =>
+            document.querySelector(".settings input")?.value === "Mara Quinn",
+          "author name in Settings",
+        );
+        await click("Write");
+        await click("Outline", document.querySelector(".sidebar"));
+        await button("Export", document.querySelector(".view-heading"));
+        await shot("export-outline-light", "light");
+      } else {
+        // Choices and the author name come back after a relaunch.
+        await wait(() => rows().length === 2, "status filter kept");
+        if (field("Author name").value !== "Mara Quinn")
+          throw Error("Author name not kept");
+        if (!format("md").checked) throw Error("Last format not kept");
+        if (field("Chapter headings").value !== "words-title")
+          throw Error("Heading style not kept");
+        if (status("Idea").checked) throw Error("Idea filter not kept");
+        status("Idea").click();
+        choose("Chapters from", "Part Two");
+        await wait(
+          () => rows().join("|") === "Chapter One · Harbour",
+          "one folder",
+        );
+        await shot("export-sheet-phone-light", "light");
+        await shot("export-sheet-phone-dark", "dark");
+        await exported("md", "Novel.md");
+      }
+      await delay(1000);
       await emit("passed");
       return;
     }

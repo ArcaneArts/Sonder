@@ -24,6 +24,7 @@ import {
   useSprint,
 } from "./SprintView";
 import { useFocusMode } from "./FocusMode";
+import { ExportSheet } from "./ExportView";
 import { readingOrder } from "./chapters";
 import { Settings, usePreferences } from "./Settings";
 import { Draft, observeText } from "./drafts";
@@ -67,6 +68,7 @@ function App() {
   const [sprintSheet, setSprintSheet] = useState(false);
   const showSprint = () => setSprintSheet(true);
   const focus = useFocusMode(view === "Write" && !!draft);
+  const [exporting, setExporting] = useState(false);
   const theme = prefs.theme.value;
   const current = useRef<Draft | undefined>(undefined),
     request = useRef(0);
@@ -231,6 +233,7 @@ function App() {
         current: view === "Outline",
         open: () => void navigate("Outline").catch((e) => setError(String(e))),
       }}
+      exportBook={() => setExporting(true)}
     />
   );
   return (
@@ -362,6 +365,7 @@ function App() {
               showError={setError}
               today={goals.today}
               openGoals={showGoals}
+              openExport={() => setExporting(true)}
               povOptions={[
                 ...new Set(
                   Object.values(project.meta.outline)
@@ -408,6 +412,13 @@ function App() {
         <SprintSheet sprint={sprint} close={() => setSprintSheet(false)} />
       )}
       <SprintSummary sprint={sprint} again={sprint.start} />
+      {exporting && project && (
+        <ExportSheet
+          project={project}
+          flush={() => current.current?.flush() ?? Promise.resolve()}
+          close={() => setExporting(false)}
+        />
+      )}
       <div className="mobile-nav">
         <ScrollMaterial edge="bottom" />
         {nav(true)}

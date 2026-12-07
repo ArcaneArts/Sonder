@@ -16,10 +16,19 @@ fn main() {
     // SONDER_SHOTS=<folder> shows the unfocused window and saves a PNG at each journey shot.
     let shots = std::env::var("SONDER_SHOTS").ok();
     let shooting = shots.is_some();
+    // WebKit only paints (and runs animation frames) in an ordered-in window. Phases that need
+    // painting get one placed far off every display, beneath other windows and never activated,
+    // so nothing appears on screen or takes a click.
     let shown = phase == "material" || shooting;
     if shown {
-        context.config_mut().app.windows[0].visible = true;
-        context.config_mut().app.windows[0].focus = false;
+        let window = &mut context.config_mut().app.windows[0];
+        window.visible = true;
+        window.focus = false;
+        window.always_on_bottom = true;
+        // macOS keeps part of a titled window on screen; a borderless one can sit fully off.
+        window.decorations = false;
+        window.x = Some(-40000.0);
+        window.y = Some(-40000.0);
     }
     let width = std::env::var("SONDER_TEST_WIDTH")
         .ok()
@@ -27,7 +36,8 @@ fn main() {
         .unwrap_or(1200.0);
     context.config_mut().app.windows[0].width = width;
     let shot_folder = shots.clone();
-    let mut builder = sonder::builder(Some(root.clone()));
+    let exports = std::env::var_os("SONDER_TEST_EXPORTS").map(PathBuf::from);
+    let mut builder = sonder::builder(Some(root.clone()), exports);
     builder = builder
         .setup(move |app| {
             app.fs_scope().allow_directory(&root, true)?;
@@ -36,15 +46,13 @@ fn main() {
             let folder = shot_folder.clone();
             app.listen("journey-shot", move |event| {
                 let name: String = serde_json::from_str(event.payload()).unwrap_or_default();
-                if let Some(folder) = &folder {
-                    let path = format!("{folder}/{name}.png");
-                    let status = std::process::Command::new("swift")
-                        .args(["tests/window-shot.swift", &std::process::id().to_string(), &path])
-                        .status();
-                    println!("Shot {path} {status:?}");
-                }
-                if let Some(view) = shooter.get_webview_window("main") {
-                    let _ = view.eval("window.journeyShotDone && window.journeyShotDone()");
+                let view = shooter.get_webview_window("main");
+                match (&folder, view) {
+                    (Some(folder), Some(view)) => snapshot(&view, format!("{folder}/{name}.png")),
+                    (_, Some(view)) => {
+                        let _ = view.eval("window.journeyShotDone && window.journeyShotDone()");
+                    }
+                    _ => {}
                 }
             });
             app.listen("journey-progress", |event| {
@@ -87,4 +95,38 @@ fn main() {
     }
     #[cfg(not(target_os = "macos"))]
     app.run(|_, _| {});
+}
+
+// Renders the page offscreen with WebKit, writes a PNG, then lets the journey continue.
+#[cfg(target_os = "macos")]
+fn snapshot(view: &tauri::WebviewWindow, path: String) {
+    let done = view.clone();
+    let _ = view.with_webview(move |webview| unsafe {
+        use objc2_app_kit::{NSBitmapImageFileType, NSBitmapImageRep, NSImage};
+        use objc2_foundation::{NSDictionary, NSError};
+        use objc2_web_kit::WKWebView;
+        let wk: &WKWebView = &*(webview.inner() as *const WKWebView);
+        let path = path.clone();
+        let done = done.clone();
+        let block = block2::RcBlock::new(move |image: *mut NSImage, error: *mut NSError| {
+            let png = image.as_ref().and_then(|image| {
+                let tiff = image.TIFFRepresentation()?;
+                let rep = NSBitmapImageRep::imageRepWithData(&tiff)?;
+                rep.representationUsingType_properties(NSBitmapImageFileType::PNG, &NSDictionary::new())
+            });
+            match png {
+                Some(data) => match std::fs::write(&path, data.to_vec()) {
+                    Ok(()) => println!("Shot {path}"),
+                    Err(e) => println!("Shot {path} failed: {e}"),
+                },
+                None => println!("Shot {path} failed: {:?}", error.as_ref().map(|e| e.localizedDescription().to_string())),
+            }
+            let _ = done.eval("window.journeyShotDone && window.journeyShotDone()");
+        });
+        wk.takeSnapshotWithConfiguration_completionHandler(None, &block);
+    });
+}
+#[cfg(not(target_os = "macos"))]
+fn snapshot(view: &tauri::WebviewWindow, _path: String) {
+    let _ = view.eval("window.journeyShotDone && window.journeyShotDone()");
 }

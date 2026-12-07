@@ -11,6 +11,7 @@ import {
   Trash2,
   FileInput,
   ListOrdered,
+  FileOutput,
 } from "lucide-react";
 import { folderKey, placeAmong, tree as projectTree } from "./chapters";
 import { useReorder } from "./Reorder";
@@ -42,6 +43,7 @@ type Props = {
   active?: string;
   selectProject: (p: Project) => Promise<void>;
   outline?: { open: () => void; current: boolean };
+  exportBook?: () => void;
 };
 const ancestors = (path: string) =>
   path ? path.split("/").map((_, i, all) => all.slice(0, i + 1).join("/")) : [];
@@ -66,6 +68,7 @@ export function Library({
   selectProject,
   showError,
   outline,
+  exportBook,
 }: Props) {
   const [dialog, setDialog] = useState(""),
     [item, setItem] = useState<Item>(),
@@ -295,6 +298,14 @@ export function Library({
                 >
                   <ListOrdered />
                   <span>Outline</span>
+                </button>
+              </div>
+            )}
+            {exportBook && (
+              <div className="file-row">
+                <button onClick={exportBook}>
+                  <FileOutput />
+                  <span>Export</span>
                 </button>
               </div>
             )}

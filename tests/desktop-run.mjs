@@ -12,9 +12,11 @@ import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 import assert from "node:assert/strict";
 import { WritingSession } from "../src/activity.ts";
+import { strFromU8, unzipSync } from "fflate";
+import { PDFDocument } from "pdf-lib";
 const sandbox = await mkdtemp(join(tmpdir(), "sonder-journey-"));
 let copy;
-function run(library, phase, width = 1200) {
+function run(library, phase, width = 1200, extra = {}) {
   execFileSync("src-tauri/target/debug/examples/desktop_journey", [], {
     timeout: 90000,
     stdio: "inherit",
@@ -23,6 +25,7 @@ function run(library, phase, width = 1200) {
       SONDER_TEST_LIBRARY: library,
       SONDER_TEST_PHASE: phase,
       SONDER_TEST_WIDTH: String(width),
+      ...extra,
     },
   });
 }
@@ -224,6 +227,121 @@ try {
   assert.equal(focused[15], paragraphs[15] + " more again");
   assert.equal(focused[20], paragraphs[20].replace("Paragraph", "ParagYraph"));
   assert.equal(focused[10], paragraphs[10] + " phone");
+  const exportLibrary = join(sandbox, "export");
+  const exports = join(sandbox, "exports");
+  await mkdir(join(exportLibrary, "Novel/.sonder"), { recursive: true });
+  await mkdir(join(exportLibrary, "Novel/Part One"), { recursive: true });
+  await mkdir(join(exportLibrary, "Novel/Part Two"), { recursive: true });
+  await mkdir(exports);
+  const uid = (n) => "00000000-0000-4000-8000-00000000000" + n;
+  await writeFile(
+    join(exportLibrary, "Novel/.sonder/project.json"),
+    JSON.stringify({
+      version: 1,
+      id: uid(0),
+      name: "Novel",
+      files: {
+        "Part One": uid(1),
+        "Part One/Arrival.md": uid(2),
+        "Part One/Storm.md": uid(3),
+        "Part Two": uid(4),
+        "Part Two/Harbour.md": uid(5),
+      },
+      // Storm comes before Arrival even though the file names sort the other way.
+      order: { "": [uid(1), uid(4)], [uid(1)]: [uid(3), uid(2)] },
+      outline: {
+        [uid(2)]: { status: "Done" },
+        [uid(3)]: { status: "Drafting" },
+        [uid(5)]: { status: "Idea" },
+      },
+    }),
+  );
+  await writeFile(
+    join(exportLibrary, "Novel/Part One/Storm.md"),
+    'The wind *rose* over the **harbour**.\n\n“Inside,” he said. "Now."\n\n* * *\n\n- lamp\n- rope',
+  );
+  await writeFile(
+    join(exportLibrary, "Novel/Part One/Arrival.md"),
+    "# The Long Arrival\n\nShe came late & wet.",
+  );
+  await writeFile(join(exportLibrary, "Novel/Part Two/Harbour.md"), "Boats.");
+  run(exportLibrary, "export", 1200, { SONDER_TEST_EXPORTS: exports });
+  run(exportLibrary, "export-reopen", 390, { SONDER_TEST_EXPORTS: exports });
+  assert.deepEqual((await readdir(exports)).sort(), [
+    "Low Water.docx",
+    "Low Water.epub",
+    "Low Water.md",
+    "Low Water.pdf",
+    "Novel.md",
+  ]);
+  const docx = unzipSync(await readFile(join(exports, "Low Water.docx")));
+  for (const [part, data] of Object.entries(docx))
+    execFileSync("xmllint", ["--noout", "-"], { input: strFromU8(data) });
+  const documentXml = strFromU8(docx["word/document.xml"]);
+  const styled = (style) =>
+    [
+      ...documentXml.matchAll(
+        new RegExp(`<w:pStyle w:val="${style}"/>.*?</w:pPr>(.*?)</w:p>`, "g"),
+      ),
+    ].map((m) =>
+      [...m[1].matchAll(/<w:t[^>]*>([^<]*)<\/w:t>/g)].map((t) => t[1]).join(""),
+    );
+  assert.deepEqual(styled("ChapterLabel"), ["Chapter One", "Chapter Two"]);
+  assert.deepEqual(styled("ChapterTitle"), ["Storm", "The Long Arrival"]);
+  assert.match(
+    documentXml,
+    /<w:i\/><\/w:rPr><w:t xml:space="preserve">rose<\/w:t>/,
+  );
+  assert.match(strFromU8(docx["word/header1.xml"]), /Quinn \/ LOW WATER \/ /);
+  // macOS's own Word reader opens it and finds the text in order.
+  const plainText = execFileSync(
+    "textutil",
+    ["-convert", "txt", "-stdout", join(exports, "Low Water.docx")],
+    {
+      encoding: "utf8",
+    },
+  );
+  assert.match(
+    plainText,
+    /^Mara Quinn\t\d+ words\nLow Water\nby Mara Quinn\nChapter One\nStorm\nThe wind rose over the harbour\.\n“Inside,” he said\. "Now\."\n#\n•\tlamp\n•\trope\nChapter Two\nThe Long Arrival\nShe came late & wet\.\nEND/,
+  );
+  const epub = unzipSync(await readFile(join(exports, "Low Water.epub")));
+  assert.equal(strFromU8(epub.mimetype), "application/epub+zip");
+  assert.deepEqual(
+    [
+      ...strFromU8(epub["OEBPS/nav.xhtml"]).matchAll(
+        /<a href="[^"]+">([^<]+)<\/a>/g,
+      ),
+    ].map((m) => m[1]),
+    ["Chapter One: Storm", "Chapter Two: The Long Arrival"],
+  );
+  assert.match(
+    strFromU8(epub["OEBPS/chapter-002.xhtml"]),
+    /She came late &amp; wet\./,
+  );
+  const pdf = await PDFDocument.load(
+    await readFile(join(exports, "Low Water.pdf")),
+  );
+  assert.equal(pdf.getPageCount(), 3);
+  assert.equal(pdf.getAuthor(), "Mara Quinn");
+  const pdfText = execFileSync(
+    "swift",
+    ["tests/pdf-text.swift", join(exports, "Low Water.pdf")],
+    { encoding: "utf8" },
+  );
+  assert.match(
+    pdfText,
+    /Chapter One\s+Storm[\s\S]*Chapter Two\s+The Long Arrival[\s\S]*END/,
+  );
+  const md = await readFile(join(exports, "Low Water.md"), "utf8");
+  assert.deepEqual(
+    [...md.matchAll(/^# (.+)$/gm)].map((m) => m[1]),
+    ["Chapter One: Storm", "Chapter Two: The Long Arrival"],
+  );
+  assert.equal(
+    await readFile(join(exports, "Novel.md"), "utf8"),
+    '---\ntitle: "Novel"\nauthor: "Mara Quinn"\n---\n\n# Chapter One: Harbour\n\nBoats.\n',
+  );
   const materialLibrary = join(sandbox, "material");
   await mkdir(materialLibrary);
   run(materialLibrary, "material", 390);

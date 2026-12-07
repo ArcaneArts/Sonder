@@ -12,6 +12,15 @@ Open **Compare edits** in the chapter toolbar to compare two saved versions or a
 
 **Focus mode** turns on from the focus button in the chapter toolbar or with ⌘⇧F (Ctrl+Shift+F elsewhere), and stays on until you turn it off, including after a relaunch. Typing hides the sidebar, breadcrumb, toolbar, session line and phone tab bar in place, so the text doesn't move. Moving the mouse, pressing Escape, tapping outside the text or closing the keyboard brings them back until the next keystroke. Other paragraphs dim so the one you're in stands out, and typewriter scrolling keeps the line you're writing about 45% of the way down the window (40% of the area above the keyboard on a phone). Both work in rich text and Markdown source, and both can be switched off in Settings. With reduced motion, the chrome and scrolling change without animation. On iOS the app reports where the software keyboard starts to the page, because the web view doesn't shrink its visible area for it.
 
+**Export** compiles a project, or one folder of it, into a single manuscript in reading order. Open it from Export in the project sidebar or the Outline header. Choose which statuses to include, a chapter-heading style (such as "Chapter 1" plus the title, or "Chapter One") and the paper size. The author name is kept in Settings. A chapter that opens with a top-level heading uses that heading as its title; otherwise the file name is the title.
+
+- **DOCX** follows standard manuscript format: a title page with the author and a rounded word count ("about 84,000 words": to the nearest hundred under 10,000, else the nearest thousand), 12 pt Times New Roman, double spacing, one-inch margins, a "Surname / TITLE / page" header numbered from the first chapter, each chapter starting a third of the way down a new page, and a centred # for scene breaks (`* * *`, `***`, `---` or a lone `#` in the Markdown).
+- **PDF** uses the same layout with the built-in Times fonts. Those fonts cover Western European text; any other character prints as ? and the export says how many were replaced. DOCX and EPUB keep every character.
+- **EPUB 3** has a contents page and one file per chapter.
+- **Markdown** is one file with front matter and each chapter as a top-level heading.
+
+Compiling runs in a worker. On the Mac the result goes through the save panel; on iOS through the share sheet, which includes Save to Files. Nothing is written into the project folder.
+
 ## Run
 
 Use Node 24+, npm, Rust 1.95 and Xcode. Install dependencies with `npm ci`. Build-time dependencies require network access on the first installation. Packaged apps include their editor, icons, charts and SQLite engine.

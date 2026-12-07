@@ -16,6 +16,10 @@ const ios = registerPlugin<{
     base?: string;
     data?: string;
   }): Promise<{ data: string; rows: Entry[]; saved: boolean }>;
+  share(args: {
+    name: string;
+    data: string;
+  }): Promise<{ saved: boolean; activity?: string }>;
 }>("ProjectFiles");
 export async function library() {
   const path = isTauri() ? await invoke<string>("library_path") : "Sonder";
@@ -95,4 +99,34 @@ export async function importFiles(destination: string) {
 export async function saveChapter(path: string, base: string, body: string) {
   if (isTauri()) return invoke<boolean>("save_chapter", { path, base, body });
   return (await ios.perform({ op: "save", path, base, data: body })).saved;
+}
+
+function base64(bytes: Uint8Array) {
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 0x8000)
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(binary);
+}
+
+/*
+ * Hands a finished export to the platform: the save panel on the Mac, the share sheet on iOS
+ * (which includes Save to Files). Resolves to false when the person cancels.
+ */
+export async function saveExport(
+  name: string,
+  bytes: Uint8Array,
+  kind: { label: string; extension: string },
+): Promise<{ saved: boolean; path?: string; activity?: string }> {
+  if (isTauri()) {
+    const path = await invoke<string | null>("save_export", bytes, {
+      headers: {
+        "x-name": encodeURIComponent(name),
+        "x-label": encodeURIComponent(kind.label),
+        "x-extension": kind.extension,
+      },
+    });
+    return path ? { saved: true, path } : { saved: false };
+  }
+  const result = await ios.share({ name, data: base64(bytes) });
+  return { saved: result.saved, activity: result.activity };
 }

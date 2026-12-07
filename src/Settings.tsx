@@ -1,5 +1,6 @@
 import { useState, type CSSProperties } from "react";
 import { focusShortcut } from "./FocusMode";
+import { authorKey } from "./ExportView";
 
 function useChoice<T extends string>(
   key: string,
@@ -98,6 +99,13 @@ export function Settings({
       </label>
     );
   }
+  const [author, setAuthor] = useState(() => {
+    try {
+      return localStorage.getItem(authorKey) ?? "";
+    } catch {
+      return "";
+    }
+  });
   return (
     <div className="settings view">
       <h1>Settings</h1>
@@ -121,6 +129,21 @@ export function Settings({
         </p>
         {row("Dim other paragraphs", prefs.dim)}
         {row("Keep the line you're writing mid-screen", prefs.typewriter)}
+      </section>
+      <section>
+        <h2>Export</h2>
+        <label className="preference">
+          <span>Author name</span>
+          <input
+            value={author}
+            placeholder="For title pages"
+            autoComplete="name"
+            onChange={(e) => {
+              setAuthor(e.target.value);
+              localStorage.setItem(authorKey, e.target.value);
+            }}
+          />
+        </label>
       </section>
       <section>
         <h2>Preview</h2>

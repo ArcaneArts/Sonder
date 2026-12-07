@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Pencil } from "lucide-react";
+import { FileOutput, Pencil } from "lucide-react";
 import { Sheet } from "./Dialog";
 import { SheetFooter } from "./ScrollMaterial";
 import { useReorder } from "./Reorder";
@@ -44,6 +44,7 @@ export function Outline({
   povOptions = [],
   today,
   openGoals,
+  openExport,
 }: {
   project: Project;
   update: (p: Project) => void;
@@ -52,6 +53,7 @@ export function Outline({
   povOptions?: string[];
   today: string;
   openGoals: () => void;
+  openExport: () => void;
 }) {
   const chapters = useMemo(
     () => readingOrder(p.items, p.meta.order),
@@ -108,7 +110,13 @@ export function Outline({
   let position = 0;
   return (
     <div className="view outline">
-      <h1>Outline</h1>
+      <div className="view-heading">
+        <h1>Outline</h1>
+        <button onClick={openExport}>
+          <FileOutput />
+          Export
+        </button>
+      </div>
       <section className="book-progress" aria-label="Book progress">
         <p>
           <strong>

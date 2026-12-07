@@ -24,6 +24,14 @@ export function Sheet({
   useEffect(() => {
     const viewport = window.visualViewport;
     function resize() {
+      // The iOS shell reports where the keyboard (with its accessory bar) starts, because
+      // WKWebView keeps the visual viewport full height underneath it.
+      const top = (window as { sonderKeyboardTop?: number | null })
+        .sonderKeyboardTop;
+      if (typeof top === "number") {
+        setInset(Math.max(0, innerHeight - top));
+        return;
+      }
       setInset(
         viewport
           ? Math.max(0, innerHeight - viewport.height - viewport.offsetTop)
@@ -34,9 +42,11 @@ export function Sheet({
     // iOS scrolls the visual viewport after the keyboard opens, which changes the inset again.
     viewport?.addEventListener("resize", resize);
     viewport?.addEventListener("scroll", resize);
+    window.addEventListener("sonder-keyboard", resize);
     return () => {
       viewport?.removeEventListener("resize", resize);
       viewport?.removeEventListener("scroll", resize);
+      window.removeEventListener("sonder-keyboard", resize);
     };
   }, []);
   return (
