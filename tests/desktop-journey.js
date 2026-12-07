@@ -70,6 +70,8 @@
       localStorage.removeItem("goals");
       localStorage.removeItem("goal-celebrated");
     }
+    if (!window.journeyPhase.startsWith("sprint"))
+      localStorage.removeItem("sprint");
     if (
       ["set-preferences", "restore-preferences"].includes(window.journeyPhase)
     ) {
@@ -656,6 +658,131 @@
         "goal saved",
       );
       await shot("goals-sheet-phone", "light");
+      document.documentElement.dataset.theme = "system";
+      await emit("passed");
+      return;
+    }
+    const typeAtEnd = (words) => {
+      const ed = editor();
+      ed.focus();
+      const range = document.createRange();
+      range.selectNodeContents([...ed.querySelectorAll("p")].pop());
+      range.collapse(false);
+      getSelection().removeAllRanges();
+      getSelection().addRange(range);
+      document.execCommand("insertText", false, words);
+    };
+    const timer = () =>
+      document.querySelector(".sprint-timer")?.getAttribute("aria-label") ?? "";
+    const summaryTile = (label) =>
+      [...document.querySelectorAll(".sprint-metrics > div")]
+        .find((e) => e.querySelector("small")?.textContent === label)
+        ?.querySelector("strong")?.textContent;
+    const compare = () =>
+      document.querySelector(".sprint-compare")?.textContent ?? "";
+    if (window.journeyPhase === "sprint") {
+      await click("Novel");
+      await wait(editor, "chapter");
+      await click("Writing sprint");
+      await wait(() => sheet()?.querySelector(".sprint-presets"), "presets");
+      await shot("sprint-sheet-dark", "dark");
+      await click("15minutes", sheet());
+      await wait(() => timer().startsWith("Sprint, 1"), "countdown running");
+      typeAtEnd(" four five");
+      await shot("sprint-timer-light", "light");
+      await click(timer());
+      await click("Pause", sheet());
+      await wait(() => timer().startsWith("Sprint paused, "), "paused");
+      const held = timer();
+      await delay(1200);
+      if (timer() !== held) throw Error("Paused countdown kept moving");
+      typeAtEnd(" six");
+      await click(timer());
+      await click("Resume", sheet());
+      await wait(() => timer().startsWith("Sprint, "), "resumed");
+      typeAtEnd(" seven eight nine");
+      await click(timer());
+      await click("End now", sheet());
+      await wait(() => summaryTile("Net words") === "+5", "pause excluded");
+      if (summaryTile("Characters typed") !== "27")
+        throw Error("Typed characters " + summaryTile("Characters typed"));
+      if (!compare().startsWith("Your first sprint."))
+        throw Error("First sprint compared: " + compare());
+      if (document.querySelector(".sprint-timer"))
+        throw Error("Timer left after the sprint ended");
+      await shot("sprint-summary-dark", "dark");
+      await click("Done", sheet());
+      // A custom-length sprint that runs out while the app is closed.
+      await click("Writing sprint");
+      await input(".sprint-custom input", "1");
+      await click("Start", sheet());
+      await wait(
+        () =>
+          timer().startsWith("Sprint, 1:00") ||
+          timer().startsWith("Sprint, 0:5"),
+        "custom length",
+      );
+      await delay(300);
+      const typedAt = Date.now();
+      typeAtEnd(" ten eleven");
+      const running = JSON.parse(localStorage.getItem("sprint"));
+      running.planned = 2400;
+      running.segments = [{ from: typedAt - 300 }];
+      localStorage.setItem("sprint", JSON.stringify(running));
+      await delay(2500);
+      document.documentElement.dataset.theme = "system";
+      await emit("passed");
+      return;
+    }
+    if (window.journeyPhase === "sprint-reopen") {
+      await wait(
+        () => sheet()?.textContent.includes("Sprint complete"),
+        "sprint finished while closed",
+      );
+      await wait(() => summaryTile("Net words") === "+2", "relaunch summary");
+      if (
+        compare() !==
+        "3 words below your average of 5 net words across 1 earlier sprint."
+      )
+        throw Error("Comparison: " + compare());
+      await shot("sprint-summary-phone", "light");
+      await click("Done", sheet());
+      await wait(() => !sheet(), "summary closed");
+      await click("Novel");
+      await wait(editor, "chapter");
+      await click("Writing sprint");
+      await click("15minutes", sheet());
+      await wait(() => timer().startsWith("Sprint, 1"), "third sprint");
+      typeAtEnd(" twelve");
+      await delay(1500);
+      document.documentElement.dataset.theme = "system";
+      await emit("passed");
+      return;
+    }
+    if (window.journeyPhase === "sprint-resume") {
+      await wait(
+        () => /^Sprint, 1[34]:\d\d left$/.test(timer()),
+        "sprint still running after relaunch",
+      );
+      if (sheet()) throw Error("Finished sprint summarized again");
+      await click("Novel");
+      await wait(editor, "chapter");
+      typeAtEnd(" thirteen fourteen");
+      await click(timer());
+      await shot("sprint-running-tablet", "dark");
+      await click("End now", sheet());
+      await wait(
+        () => summaryTile("Net words") === "+3",
+        "words before and after relaunch, counted once",
+      );
+      await click("Done", sheet());
+      await click("Stats");
+      await wait(
+        () => document.querySelectorAll(".sprint-row").length === 3,
+        "sprints listed",
+      );
+      await shot("sprint-stats-light", "light");
+      await shot("sprint-stats-dark", "dark");
       document.documentElement.dataset.theme = "system";
       await emit("passed");
       return;

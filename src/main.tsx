@@ -17,6 +17,12 @@ import { Search, type Jump } from "./Search";
 import { Stats } from "./Stats";
 import { Outline } from "./Outline";
 import { GoalNotice, GoalReadout, GoalsSheet, useGoals } from "./GoalsView";
+import {
+  SprintSheet,
+  SprintSummary,
+  SprintTimer,
+  useSprint,
+} from "./SprintView";
 import { readingOrder } from "./chapters";
 import { Settings, usePreferences } from "./Settings";
 import { Draft, observeText } from "./drafts";
@@ -46,7 +52,8 @@ function App() {
     [status, setStatus] = useState(""),
     [error, setError] = useState("");
   const prefs = usePreferences();
-  const goals = useGoals(projects);
+  const [ready, setReady] = useState(false);
+  const goals = useGoals(projects, ready);
   const [goalSheet, setGoalSheet] = useState<{ words?: number }>();
   async function openGoals() {
     const counts = project ? await manuscriptWords(project) : {};
@@ -55,6 +62,9 @@ function App() {
     });
   }
   const showGoals = () => void openGoals().catch((e) => setError(String(e)));
+  const sprint = useSprint(goals, projects, project);
+  const [sprintSheet, setSprintSheet] = useState(false);
+  const showSprint = () => setSprintSheet(true);
   const theme = prefs.theme.value;
   const current = useRef<Draft | undefined>(undefined),
     request = useRef(0);
@@ -121,6 +131,7 @@ function App() {
           setError(root + " · " + String(e));
         }
       }
+      setReady(true);
       setProjects((existing) => {
         const byRoot = new Map(
           [...loaded, ...existing].map((p) => [p.root, p]),
@@ -286,6 +297,7 @@ function App() {
                 <strong>{view}</strong>
               )}
             </span>
+            <SprintTimer sprint={sprint} open={showSprint} />
             {(view === "Write" || view === "Outline") && project && (
               <button
                 className="mobile-files"
@@ -323,6 +335,7 @@ function App() {
               jump={jump}
               goal={<GoalReadout goals={goals} open={showGoals} />}
               onActivity={goals.add}
+              openSprint={showSprint}
             />
           )}
           {view === "Write" && project && !draft && (
@@ -353,7 +366,12 @@ function App() {
           )}
           {view === "Settings" && <Settings prefs={prefs} />}
           {view === "Stats" && (
-            <Stats projects={projects} goals={goals} openGoals={showGoals} />
+            <Stats
+              projects={projects}
+              goals={goals}
+              openGoals={showGoals}
+              sprints={sprint.records}
+            />
           )}
           {(view === "Projects" || view === "Files") && (
             <div className="view library-view">
@@ -376,6 +394,10 @@ function App() {
           close={() => setGoalSheet(undefined)}
         />
       )}
+      {sprintSheet && (
+        <SprintSheet sprint={sprint} close={() => setSprintSheet(false)} />
+      )}
+      <SprintSummary sprint={sprint} again={sprint.start} />
       <div className="mobile-nav">
         <ScrollMaterial edge="bottom" />
         {nav(true)}

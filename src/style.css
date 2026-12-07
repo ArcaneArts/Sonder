@@ -1503,3 +1503,93 @@ blockquote {
     transform: translateY(-12px);
   }
 }
+
+/* Sprints: a quiet clock in the top bar, never over the prose. */
+.sprint-timer {
+  margin-left: auto;
+  flex-shrink: 0;
+  padding: 4px 8px;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.sprint-timer:hover {
+  color: var(--fg);
+}
+.sprint-timer svg {
+  width: 14px;
+  height: 14px;
+}
+.sprint-timer + .mobile-files {
+  margin-left: 0;
+}
+.sprint-clock {
+  margin: 6px 0 2px;
+  font-size: 44px;
+  font-weight: 450;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+.sprint-note {
+  display: block;
+  color: var(--muted);
+  margin: 0 0 14px;
+}
+.sprint-presets {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-bottom: 18px;
+}
+.sprint-presets button {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 14px 8px;
+  background: var(--hover);
+  transition: transform 360ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.sprint-presets button:active {
+  transform: scale(0.97);
+}
+.sprint-presets strong {
+  font-size: 22px;
+  font-weight: 520;
+  font-variant-numeric: tabular-nums;
+}
+.sprint-presets small {
+  color: var(--muted);
+}
+.sprint-custom {
+  display: flex;
+  align-items: end;
+  gap: 8px;
+}
+.dialog .sprint-custom label {
+  flex: 1;
+  margin: 0;
+}
+.sprint-custom button {
+  padding-block: 10px;
+}
+.sprint-metrics {
+  margin: 8px 0 18px;
+}
+.sprint-compare {
+  margin: 0 0 8px;
+}
+.sprint-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 0;
+  font-variant-numeric: tabular-nums;
+}
+.sprint-row span:last-child {
+  color: var(--muted);
+  text-align: right;
+}
+.sprints-section {
+  margin-bottom: 36px;
+}

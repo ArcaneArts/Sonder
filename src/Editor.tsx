@@ -21,6 +21,7 @@ import {
   Eye,
   Code2,
   History,
+  Timer,
 } from "lucide-react";
 import { NameDialog, Sheet } from "./Dialog";
 import {
@@ -47,11 +48,13 @@ export function Manuscript({
   jump,
   goal,
   onActivity,
+  openSprint,
 }: {
   draft: Draft;
   rename: (name: string) => Promise<void>;
   goal?: React.ReactNode;
   onActivity?: (event: Activity) => void;
+  openSprint?: () => void;
   jump?: { text: string; occurrence?: number; note?: string; nonce: number };
 }) {
   const [source, setSource] = useState(false),
@@ -451,6 +454,15 @@ export function Manuscript({
                 e.chain().focus().redo().run();
               })}
             </>
+          )}
+          {openSprint && (
+            <button
+              title="Writing sprint"
+              aria-label="Writing sprint"
+              onClick={openSprint}
+            >
+              <Timer />
+            </button>
           )}
           <button
             title="Compare edits"

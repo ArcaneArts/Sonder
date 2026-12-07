@@ -52,9 +52,11 @@ function loadHistory(): GoalEntry[] {
 }
 
 // Writer-level goal state: the goal history on this device and every project's activity.
-export function useGoals(projects: Project[]) {
+export function useGoals(projects: Project[], ready: boolean) {
   const [entries, setEntries] = useState(loadHistory);
   const [persisted, setPersisted] = useState<Activity[]>([]);
+  // Which project list the loaded activity belongs to; "loaded" means the current list is in.
+  const [loadedFor, setLoadedFor] = useState<Project[]>();
   const [live, setLive] = useState<Activity[]>([]);
   const [today, setToday] = useState(() => dayKey(new Date()));
   const [notice, setNotice] = useState("");
@@ -66,7 +68,9 @@ export function useGoals(projects: Project[]) {
     let active = true;
     void Promise.all(projects.map((p) => activityHistory(p)))
       .then((parts) => {
-        if (active) setPersisted(parts.flat());
+        if (!active) return;
+        setPersisted(parts.flat());
+        setLoadedFor(projects);
       })
       .catch(() => {});
     return () => {
@@ -114,6 +118,7 @@ export function useGoals(projects: Project[]) {
   }
   return {
     entries,
+    loaded: ready && loadedFor === projects,
     rows,
     today,
     goal,

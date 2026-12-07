@@ -31,8 +31,13 @@ export function Sheet({
       );
     }
     resize();
+    // iOS scrolls the visual viewport after the keyboard opens, which changes the inset again.
     viewport?.addEventListener("resize", resize);
-    return () => viewport?.removeEventListener("resize", resize);
+    viewport?.addEventListener("scroll", resize);
+    return () => {
+      viewport?.removeEventListener("resize", resize);
+      viewport?.removeEventListener("scroll", resize);
+    };
   }, []);
   return (
     <Dialog.Root

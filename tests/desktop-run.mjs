@@ -188,6 +188,26 @@ try {
   assert.equal(novel.target.words, 20);
   assert.equal(novel.target.startWords, 4);
   run(goalLibrary, "goals-reopen", 390);
+  const sprintLibrary = join(sandbox, "sprints");
+  await mkdir(join(sprintLibrary, "Novel"), { recursive: true });
+  await writeFile(join(sprintLibrary, "Novel/Opening.md"), "One two three");
+  run(sprintLibrary, "sprint");
+  run(sprintLibrary, "sprint-reopen", 390);
+  run(sprintLibrary, "sprint-resume", 820);
+  const sprintDir = join(sprintLibrary, "Novel/.sonder/sprints");
+  const sprints = await Promise.all(
+    (await readdir(sprintDir)).map(async (f) =>
+      JSON.parse(await readFile(join(sprintDir, f), "utf8")),
+    ),
+  );
+  assert.deepEqual(
+    sprints.sort((a, b) => a.start - b.start).map((s) => s.net),
+    [5, 2, 3],
+  );
+  assert.equal(
+    await readFile(join(sprintLibrary, "Novel/Opening.md"), "utf8"),
+    "One two three four five six seven eight nine ten eleven twelve thirteen fourteen",
+  );
   const materialLibrary = join(sandbox, "material");
   await mkdir(materialLibrary);
   run(materialLibrary, "material", 390);

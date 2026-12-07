@@ -2,6 +2,7 @@ import Capacitor
 import QuickLook
 import SwiftUI
 import UniformTypeIdentifiers
+import UserNotifications
 
 public struct CapacitorView: UIViewControllerRepresentable {
   public func makeUIViewController(context: Context) -> CAPBridgeViewController { StudioBridge() }
@@ -18,7 +19,7 @@ private final class ProjectFiles: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerD
 {
   let identifier = "ProjectFiles"
   let jsName = "ProjectFiles"
-  let pluginMethods = ["pick", "perform"].compactMap {
+  let pluginMethods = ["pick", "perform", "signal"].compactMap {
     CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise)
   }
   private var picking: CAPPluginCall?
@@ -98,6 +99,41 @@ private final class ProjectFiles: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerD
     var stale = false
     return try URL(
       resolvingBookmarkData: data, options: [], relativeTo: nil, bookmarkDataIsStale: &stale)
+  }
+  // Sprint feedback that stays on the device: a success haptic and a local end-of-sprint notice.
+  @objc func signal(_ call: CAPPluginCall) {
+    let id = call.getString("id") ?? "sprint"
+    switch call.getString("kind") {
+    case "haptic":
+      DispatchQueue.main.async {
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        call.resolve()
+      }
+    case "schedule":
+      let center = UNUserNotificationCenter.current()
+      center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
+        guard granted else {
+          call.resolve(["scheduled": false])
+          return
+        }
+        let content = UNMutableNotificationContent()
+        content.title = call.getString("title") ?? "Sonder"
+        content.body = call.getString("body") ?? ""
+        content.sound = .default
+        let trigger = UNTimeIntervalNotificationTrigger(
+          timeInterval: max(1, call.getDouble("seconds") ?? 1), repeats: false)
+        center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger)) {
+          error in
+          if let error { call.reject(error.localizedDescription) } else {
+            call.resolve(["scheduled": true])
+          }
+        }
+      }
+    case "cancel":
+      UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [id])
+      call.resolve()
+    default: call.reject("Unknown signal")
+    }
   }
   @objc func perform(_ call: CAPPluginCall) {
     queue.async {

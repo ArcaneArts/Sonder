@@ -7,6 +7,7 @@ import {
   type ChapterMeta,
 } from "./chapters";
 import { targetSchema, type Target } from "./goals";
+import { sprintRecord, type SprintRecord } from "./sprints";
 import { readingOrder } from "./chapters";
 import { words } from "./activity";
 import { manuscriptText } from "./manuscript";
@@ -255,4 +256,22 @@ export async function manuscriptWords(p: Project) {
   for (const c of readingOrder(p.items, p.meta.order))
     counts[c.id] = words(manuscriptText(await disk.read(location(p, c.path))));
   return counts;
+}
+// Each sprint is one file named by its ID, so writing it again after a retry changes nothing.
+export async function saveSprint(p: Project, record: SprintRecord) {
+  const dir = location(p, ".sonder/sprints");
+  await disk.mkdir(dir);
+  await disk.write(dir + "/" + record.id + ".json", json(record));
+}
+export async function loadSprints(p: Project) {
+  const dir = location(p, ".sonder/sprints");
+  await disk.mkdir(dir);
+  const files = (await disk.entries(dir)).filter((f) =>
+    f.name.endsWith(".json"),
+  );
+  return Promise.all(
+    files.map(async (f) =>
+      sprintRecord.parse(JSON.parse(await disk.read(dir + "/" + f.name))),
+    ),
+  );
 }

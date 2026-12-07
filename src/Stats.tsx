@@ -6,6 +6,8 @@ import { history } from "./drafts";
 import { dayKey, totals, weekKey, type Activity } from "./activity";
 import { manuscriptWords, type Project } from "./projects";
 import { GoalsSection, type Goals } from "./GoalsView";
+import { SprintsSection } from "./SprintView";
+import type { SprintRecord } from "./sprints";
 type Row = Activity & { root: string };
 const number = (n: number) =>
   Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }).format(n);
@@ -34,10 +36,12 @@ export function Stats({
   projects,
   goals,
   openGoals,
+  sprints,
 }: {
   projects: Project[];
   goals: Goals;
   openGoals: () => void;
+  sprints: SprintRecord[];
 }) {
   const [bookWords, setBookWords] = useState<Record<string, number>>({});
   useEffect(() => {
@@ -205,6 +209,7 @@ export function Stats({
         counts={bookWords}
         open={openGoals}
       />
+      <SprintsSection records={sprints} />
       <div className="filter-summary">
         <button onClick={() => setFilterOpen(true)}>Filter statistics</button>
         <small>
