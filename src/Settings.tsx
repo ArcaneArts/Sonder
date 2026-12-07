@@ -1,4 +1,5 @@
 import { useState, type CSSProperties } from "react";
+import { focusShortcut } from "./FocusMode";
 
 function useChoice<T extends string>(
   key: string,
@@ -55,13 +56,19 @@ export function usePreferences() {
     Object.keys(widths) as (keyof typeof widths)[],
     "Wide",
   );
+  const dim = useChoice("focus.dim", ["on", "off"] as const, "on");
+  const typewriter = useChoice(
+    "focus.typewriter",
+    ["on", "off"] as const,
+    "on",
+  );
   const style = {
     "--writing-font": fonts[font.value],
     "--writing-size": size.value + "px",
     "--writing-leading": spacing[leading.value],
     "--writing-width": widths[width.value],
   } as CSSProperties;
-  return { theme, font, size, leading, width, style };
+  return { theme, font, size, leading, width, dim, typewriter, style };
 }
 
 export function Settings({
@@ -104,6 +111,16 @@ export function Settings({
         {row("Font size", prefs.size, " px")}
         {row("Line spacing", prefs.leading)}
         {row("Text width", prefs.width)}
+      </section>
+      <section>
+        <h2>Focus mode</h2>
+        <p className="setting-help">
+          Turn it on from the chapter toolbar or with {focusShortcut}. Typing
+          hides everything but the text; move the pointer or press Escape to
+          bring it back.
+        </p>
+        {row("Dim other paragraphs", prefs.dim)}
+        {row("Keep the line you're writing mid-screen", prefs.typewriter)}
       </section>
       <section>
         <h2>Preview</h2>

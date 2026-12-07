@@ -1,5 +1,12 @@
 (async () => {
   window.addEventListener("unhandledrejection", (e) => console.error(e.reason));
+  // Uncaught errors show up in the runner's output next to the step that caused them.
+  window.addEventListener("error", (e) =>
+    window.__TAURI_INTERNALS__.invoke("plugin:event|emit", {
+      event: "journey-progress",
+      payload: "Uncaught " + e.message,
+    }),
+  );
   const emit = (message) =>
     window.__TAURI_INTERNALS__.invoke("plugin:event|emit", {
       event: "journey-result",
@@ -72,6 +79,11 @@
     }
     if (!window.journeyPhase.startsWith("sprint"))
       localStorage.removeItem("sprint");
+    if (!window.journeyPhase.startsWith("focus")) {
+      localStorage.removeItem("focus");
+      localStorage.removeItem("focus.dim");
+      localStorage.removeItem("focus.typewriter");
+    }
     if (
       ["set-preferences", "restore-preferences"].includes(window.journeyPhase)
     ) {
@@ -783,6 +795,204 @@
       );
       await shot("sprint-stats-light", "light");
       await shot("sprint-stats-dark", "dark");
+      document.documentElement.dataset.theme = "system";
+      await emit("passed");
+      return;
+    }
+    // The test window may be hidden, where transitions never advance; check the end states.
+    if (window.journeyPhase.startsWith("focus")) {
+      const still = document.createElement("style");
+      still.textContent =
+        "*, *::before, *::after { transition: none !important; }";
+      document.head.append(still);
+    }
+    const shell = () => document.querySelector(".shell");
+    const chrome = () => shell().dataset.chrome;
+    const press = (key, target = document.activeElement, mods = {}) =>
+      target.dispatchEvent(
+        new KeyboardEvent("keydown", { key, bubbles: true, ...mods }),
+      );
+    const settled = (rect) => {
+      const box = document.querySelector(".content").getBoundingClientRect();
+      const ratio = innerWidth < 640 ? 0.4 : 0.45;
+      const target = box.top + box.height * ratio;
+      return Math.abs((rect.top + rect.bottom) / 2 - target) < 24;
+    };
+    const caretRect = () =>
+      getSelection().getRangeAt(0).getBoundingClientRect();
+    const typeKey = (words) => {
+      press("a");
+      document.execCommand("insertText", false, words);
+    };
+    if (window.journeyPhase === "focus") {
+      for (const k of ["focus", "focus.dim", "focus.typewriter"])
+        localStorage.removeItem(k);
+      await click("Novel");
+      await wait(editor, "chapter");
+      await click("Focus mode");
+      await wait(
+        () =>
+          shell().dataset.focus === "true" &&
+          document
+            .querySelector("[aria-label='Focus mode']")
+            .getAttribute("aria-pressed") === "true",
+        "focus on",
+      );
+      const ed = editor();
+      ed.focus();
+      await delay(150);
+      const target = ed.querySelectorAll("p")[15];
+      const range = document.createRange();
+      range.selectNodeContents(target);
+      range.collapse(false);
+      getSelection().removeAllRanges();
+      getSelection().addRange(range);
+      await delay(100);
+      typeKey(" more");
+      await wait(() => chrome() === "hidden", "typing hides chrome");
+      await wait(
+        () =>
+          getComputedStyle(document.querySelector(".sidebar")).opacity ===
+            "0" &&
+          getComputedStyle(document.querySelector(".tools")).opacity === "0" &&
+          getComputedStyle(document.querySelector(".workspace-location"))
+            .opacity === "0",
+        "sidebar, breadcrumb and toolbar faded",
+      );
+      await wait(
+        () =>
+          document.querySelector(".tiptap .is-current") ===
+            ed.querySelectorAll("p")[15] &&
+          getComputedStyle(ed.querySelectorAll("p")[3]).opacity === "0.32",
+        "other paragraphs dimmed",
+      );
+      await wait(() => settled(caretRect()), "typewriter height");
+      await shot("focus-desktop-dark", "dark");
+      await shot("focus-desktop-light", "light");
+      press("Escape");
+      await wait(() => chrome() === "shown", "Escape reveals");
+      typeKey(" again");
+      await wait(() => chrome() === "hidden", "hidden again");
+      // A scroll under a still pointer is not a reveal; a real move is.
+      for (const screenX of [400, 400])
+        document.dispatchEvent(
+          new PointerEvent("pointermove", {
+            pointerType: "mouse",
+            screenX,
+            screenY: 300,
+            bubbles: true,
+          }),
+        );
+      await delay(100);
+      if (chrome() !== "hidden") throw Error("A still pointer revealed chrome");
+      document.dispatchEvent(
+        new PointerEvent("pointermove", {
+          pointerType: "mouse",
+          screenX: 440,
+          screenY: 300,
+          bubbles: true,
+        }),
+      );
+      await wait(() => chrome() === "shown", "pointer reveals");
+      await shot("focus-revealed-light", "light");
+      // Markdown source keeps the same focus behaviour.
+      await click("Markdown source");
+      const area = await wait(
+        () => document.querySelector("textarea.source"),
+        "source",
+      );
+      area.focus();
+      const at = area.value.indexOf("Paragraph 20") + 5;
+      area.setSelectionRange(at, at);
+      area.dispatchEvent(new Event("select", { bubbles: true }));
+      press("a", area);
+      document.execCommand("insertText", false, "Y");
+      await wait(() => chrome() === "hidden", "source typing hides chrome");
+      await wait(() => {
+        const shade = document.querySelector(".source-shade");
+        if (!shade || shade.dataset.dim !== "true") return false;
+        const dim = [...shade.querySelectorAll(".dim")]
+          .map((e) => e.textContent)
+          .join("");
+        return (
+          !dim.includes("ParagYraph 20") &&
+          dim.includes("Paragraph 19") &&
+          area.classList.contains("shaded")
+        );
+      }, "source paragraphs dimmed");
+      await wait(
+        () =>
+          settled(
+            document
+              .querySelector(".source-shade span:not(.dim)")
+              .getBoundingClientRect(),
+          ),
+        "source typewriter height",
+      );
+      await shot("focus-source-dark", "dark");
+      press("Escape", area);
+      await click("Rich text");
+      await wait(editor, "back to rich text");
+      press("F", document.body, { metaKey: true, shiftKey: true });
+      await wait(() => shell().dataset.focus === "false", "shortcut off");
+      press("F", document.body, { metaKey: true, shiftKey: true });
+      await wait(() => shell().dataset.focus === "true", "shortcut on");
+      // Let WebKit write device storage before the process quits.
+      await delay(1000);
+      document.documentElement.dataset.theme = "system";
+      await emit("passed");
+      return;
+    }
+    if (window.journeyPhase === "focus-reopen") {
+      await click("Novel");
+      await wait(editor, "chapter");
+      await wait(
+        () => shell().dataset.focus === "true",
+        "focus mode after relaunch",
+      );
+      const ed = editor();
+      ed.focus();
+      await delay(150);
+      const range = document.createRange();
+      range.selectNodeContents(ed.querySelectorAll("p")[10]);
+      range.collapse(false);
+      getSelection().removeAllRanges();
+      getSelection().addRange(range);
+      await delay(100);
+      typeKey(" phone");
+      await wait(
+        () =>
+          chrome() === "hidden" &&
+          getComputedStyle(document.querySelector(".mobile-nav")).visibility ===
+            "hidden",
+        "phone tab bar hides",
+      );
+      await wait(() => settled(caretRect()), "phone typewriter height");
+      await shot("focus-phone-dark", "dark");
+      ed.blur();
+      await wait(() => chrome() === "shown", "leaving the text reveals");
+      await click("Settings");
+      const dim = await wait(
+        () =>
+          [...document.querySelectorAll(".preference")].find((l) =>
+            l.textContent.startsWith("Dim other paragraphs"),
+          ),
+        "dim setting",
+      );
+      await shot("focus-settings-phone", "light");
+      const select = dim.querySelector("select");
+      select.value = "off";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+      await click("Write");
+      await wait(editor, "chapter again");
+      await wait(
+        () =>
+          !document.querySelector(".dimming") &&
+          !document.querySelector(".is-current"),
+        "dimming switched off",
+      );
+      await click("Focus mode");
+      await wait(() => shell().dataset.focus === "false", "focus off");
       document.documentElement.dataset.theme = "system";
       await emit("passed");
       return;

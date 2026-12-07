@@ -16,7 +16,8 @@ fn main() {
     // SONDER_SHOTS=<folder> shows the unfocused window and saves a PNG at each journey shot.
     let shots = std::env::var("SONDER_SHOTS").ok();
     let shooting = shots.is_some();
-    if phase == "material" || shooting {
+    let shown = phase == "material" || shooting;
+    if shown {
         context.config_mut().app.windows[0].visible = true;
         context.config_mut().app.windows[0].focus = false;
     }
@@ -71,5 +72,19 @@ fn main() {
                 .unwrap();
             }
         });
-    builder.run(context).unwrap();
+    let app = builder.build(context).unwrap();
+    // Never take focus from whatever the person is doing: hidden runs can't be activated at all,
+    // and screenshot runs show a window without becoming the active app.
+    #[cfg(target_os = "macos")]
+    {
+        let mut app = app;
+        app.set_activation_policy(if shown {
+            tauri::ActivationPolicy::Accessory
+        } else {
+            tauri::ActivationPolicy::Prohibited
+        });
+        app.run(|_, _| {});
+    }
+    #[cfg(not(target_os = "macos"))]
+    app.run(|_, _| {});
 }

@@ -208,6 +208,22 @@ try {
     await readFile(join(sprintLibrary, "Novel/Opening.md"), "utf8"),
     "One two three four five six seven eight nine ten eleven twelve thirteen fourteen",
   );
+  const focusLibrary = join(sandbox, "focus");
+  await mkdir(join(focusLibrary, "Novel"), { recursive: true });
+  const paragraphs = Array.from(
+    { length: 40 },
+    (_, i) => "Paragraph " + i + " runs on for a while so the page can scroll.",
+  );
+  await writeFile(join(focusLibrary, "Novel/Long.md"), paragraphs.join("\n\n"));
+  run(focusLibrary, "focus");
+  run(focusLibrary, "focus-reopen", 390);
+  const focused = (
+    await readFile(join(focusLibrary, "Novel/Long.md"), "utf8")
+  ).split("\n\n");
+  assert.equal(focused.length, 40);
+  assert.equal(focused[15], paragraphs[15] + " more again");
+  assert.equal(focused[20], paragraphs[20].replace("Paragraph", "ParagYraph"));
+  assert.equal(focused[10], paragraphs[10] + " phone");
   const materialLibrary = join(sandbox, "material");
   await mkdir(materialLibrary);
   run(materialLibrary, "material", 390);

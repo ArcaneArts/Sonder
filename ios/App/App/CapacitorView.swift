@@ -10,7 +10,30 @@ public struct CapacitorView: UIViewControllerRepresentable {
 }
 
 private final class StudioBridge: CAPBridgeViewController {
-  override func capacitorDidLoad() { bridge?.registerPluginInstance(ProjectFiles()) }
+  override func capacitorDidLoad() {
+    bridge?.registerPluginInstance(ProjectFiles())
+    for name in [
+      UIResponder.keyboardWillChangeFrameNotification, UIResponder.keyboardWillHideNotification,
+    ] {
+      NotificationCenter.default.addObserver(
+        self, selector: #selector(keyboard(_:)), name: name, object: nil)
+    }
+  }
+  // WKWebView keeps its visual viewport full height under the software keyboard, so tell the page
+  // where the keyboard starts, in the web view's own coordinates.
+  @objc private func keyboard(_ note: Notification) {
+    guard let web = webView else { return }
+    var top = "null"
+    if note.name != UIResponder.keyboardWillHideNotification,
+      let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect,
+      let window = web.window
+    {
+      let keyboard = web.convert(window.convert(frame, from: window.screen.coordinateSpace), from: nil)
+      if keyboard.minY < web.bounds.maxY { top = String(Double(max(0, keyboard.minY))) }
+    }
+    web.evaluateJavaScript(
+      "window.sonderKeyboardTop = \(top); window.dispatchEvent(new Event('sonder-keyboard'))")
+  }
 }
 
 @objc(ProjectFiles)

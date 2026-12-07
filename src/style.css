@@ -1022,7 +1022,7 @@ blockquote {
   .source-page .source {
     display: block;
     field-sizing: content;
-    position: static;
+    position: relative;
     height: auto;
     min-height: inherit;
   }
@@ -1592,4 +1592,82 @@ blockquote {
 }
 .sprints-section {
   margin-bottom: 36px;
+}
+
+/* Focus mode: writing hides the chrome in place, so the text never moves when it returns. The
+   top blur stays, so text still feathers out under the window edge and the status bar. */
+.sidebar,
+.workspace-bar > :not(.scroll-material),
+.tools,
+.session,
+.save-state,
+.note-rail,
+.mobile-nav {
+  transition:
+    opacity 360ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 360ms cubic-bezier(0.16, 1, 0.3, 1),
+    visibility 360ms;
+}
+.shell[data-chrome="hidden"]
+  :is(
+    .sidebar,
+    .workspace-bar > :not(.scroll-material),
+    .tools,
+    .session,
+    .save-state,
+    .note-rail
+  ) {
+  opacity: 0;
+  visibility: hidden;
+}
+.shell[data-chrome="hidden"] .mobile-nav {
+  transform: translateY(100%);
+  visibility: hidden;
+}
+.tools button[aria-pressed="true"] {
+  color: var(--accent);
+}
+/* Room below the last line so it can reach the writing height too, even above a phone keyboard. */
+.paper.typewriter {
+  padding-bottom: 60vh;
+}
+@media (max-width: 639px) {
+  .paper.typewriter {
+    padding-bottom: 85vh;
+  }
+}
+.dimming .tiptap :is(p, h1, h2, h3, h4, h5, h6, pre, hr) {
+  opacity: 0.32;
+  transition: opacity 360ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.dimming .tiptap .is-current {
+  opacity: 1;
+}
+.source-shade {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: 4;
+  pointer-events: none;
+}
+.source-shade[data-dim="false"] {
+  visibility: hidden;
+}
+.source-shade .dim {
+  opacity: 0.32;
+}
+.source-page .source {
+  z-index: 1;
+}
+.source-page .source.shaded {
+  color: transparent;
+  caret-color: var(--fg);
+  background: transparent;
+}
+.setting-help {
+  color: var(--muted);
+  margin: -4px 0 12px;
 }

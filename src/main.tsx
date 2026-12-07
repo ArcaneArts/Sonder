@@ -23,6 +23,7 @@ import {
   SprintTimer,
   useSprint,
 } from "./SprintView";
+import { useFocusMode } from "./FocusMode";
 import { readingOrder } from "./chapters";
 import { Settings, usePreferences } from "./Settings";
 import { Draft, observeText } from "./drafts";
@@ -65,6 +66,7 @@ function App() {
   const sprint = useSprint(goals, projects, project);
   const [sprintSheet, setSprintSheet] = useState(false);
   const showSprint = () => setSprintSheet(true);
+  const focus = useFocusMode(view === "Write" && !!draft);
   const theme = prefs.theme.value;
   const current = useRef<Draft | undefined>(undefined),
     request = useRef(0);
@@ -235,6 +237,8 @@ function App() {
     <main
       style={prefs.style}
       className={"shell view-" + view}
+      data-focus={focus.on && view === "Write"}
+      data-chrome={focus.hidden ? "hidden" : "shown"}
       data-mac={isTauri() && navigator.userAgent.includes("Mac OS X")}
     >
       <aside className="sidebar">
@@ -336,6 +340,12 @@ function App() {
               goal={<GoalReadout goals={goals} open={showGoals} />}
               onActivity={goals.add}
               openSprint={showSprint}
+              focus={{
+                on: focus.on,
+                toggle: focus.toggle,
+                dim: prefs.dim.value === "on",
+                typewriter: prefs.typewriter.value === "on",
+              }}
             />
           )}
           {view === "Write" && project && !draft && (

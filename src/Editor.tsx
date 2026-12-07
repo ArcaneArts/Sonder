@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { EditorContent, useEditor, type Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { Markdown } from "@tiptap/markdown";
@@ -22,6 +22,7 @@ import {
   Code2,
   History,
   Timer,
+  Focus,
 } from "lucide-react";
 import { NameDialog, Sheet } from "./Dialog";
 import {
@@ -36,6 +37,8 @@ import { SheetFooter } from "./ScrollMaterial";
 import { CompareEdits } from "./CompareEdits";
 import { Draft } from "./drafts";
 import { chapterTitle, type Note } from "./projects";
+import { paragraphAt, typewriterShift } from "./typewriter";
+import { focusShortcut } from "./FocusMode";
 
 function offset(positions: number[], pos: number) {
   let i = 0;
@@ -49,12 +52,19 @@ export function Manuscript({
   goal,
   onActivity,
   openSprint,
+  focus,
 }: {
   draft: Draft;
   rename: (name: string) => Promise<void>;
   goal?: React.ReactNode;
   onActivity?: (event: Activity) => void;
   openSprint?: () => void;
+  focus?: {
+    on: boolean;
+    dim: boolean;
+    typewriter: boolean;
+    toggle: () => void;
+  };
   jump?: { text: string; occurrence?: number; note?: string; nonce: number };
 }) {
   const [source, setSource] = useState(false),
@@ -67,6 +77,67 @@ export function Manuscript({
     [count, setCount] = useState(0),
     [live, setLive] = useState(() => localStorage.getItem("live") !== "off");
   const [raw, setRaw] = useState(draft.body);
+  const [caret, setCaret] = useState(0);
+  const focusOn = !!focus?.on,
+    dimming = focusOn && !!focus?.dim,
+    typewriter = focusOn && !!focus?.typewriter;
+  const dimRef = useRef(dimming),
+    typewriterRef = useRef(typewriter),
+    pointerAt = useRef(0),
+    caretMark = useRef<HTMLSpanElement>(null),
+    followUp = useRef<ReturnType<typeof setTimeout>>(undefined),
+    settling =
+      useRef<() => { top: number; bottom: number } | undefined>(undefined);
+  dimRef.current = dimming;
+  typewriterRef.current = typewriter;
+  /*
+   * Typewriter scrolling keeps the line being written at a steady height in the visible part of
+   * the workspace, which on a phone excludes the software keyboard. Clicks and taps move the caret
+   * without scrolling, so the page never jumps away from where the writer pointed.
+   */
+  function settle(read: () => { top: number; bottom: number } | undefined) {
+    if (!typewriterRef.current || Date.now() - pointerAt.current < 600) return;
+    // Several updates in one turn measure once, after the DOM has been updated.
+    const first = !settling.current;
+    settling.current = read;
+    if (!first) return;
+    queueMicrotask(() => {
+      const latest = settling.current;
+      settling.current = undefined;
+      if (!latest || !scrollToCaret(latest, true)) return;
+      // The system's own caret reveal can cut a smooth scroll short; finish the move once it has had time to land.
+      clearTimeout(followUp.current);
+      followUp.current = setTimeout(() => scrollToCaret(latest, false), 450);
+    });
+  }
+  function scrollToCaret(
+    read: () => { top: number; bottom: number } | undefined,
+    animate: boolean,
+  ) {
+    const rect = read();
+    const pane = document.querySelector<HTMLElement>(".content");
+    if (!rect || !pane) return false;
+    // The iOS shell reports where the software keyboard starts; elsewhere the window is the limit.
+    const keyboard = (window as { sonderKeyboardTop?: number | null })
+      .sonderKeyboardTop;
+    const box = pane.getBoundingClientRect();
+    const top = Math.max(box.top, 0);
+    const bottom = Math.min(box.bottom, innerHeight, keyboard ?? Infinity);
+    const shift = typewriterShift(
+      rect,
+      { top, height: bottom - top },
+      innerWidth < 640 ? 0.4 : 0.45,
+    );
+    if (!shift) return false;
+    pane.scrollTo({
+      top: pane.scrollTop + shift,
+      behavior:
+        animate && !matchMedia("(prefers-reduced-motion: reduce)").matches
+          ? "smooth"
+          : "auto",
+    });
+    return true;
+  }
   const sourceRef = useRef(false),
     area = useRef<HTMLTextAreaElement>(null),
     notes = useRef(draft.notes),
@@ -118,11 +189,28 @@ export function Manuscript({
               new Plugin({
                 props: {
                   decorations(state) {
-                    if (!notes.current.length) return DecorationSet.empty;
+                    const current: Decoration[] = [];
+                    // Focus mode keeps the paragraph holding the caret at full strength.
+                    const $head = state.selection.$head;
+                    for (let d = $head.depth; dimRef.current && d > 0; d--) {
+                      const node = $head.node(d);
+                      if (!node.isTextblock) continue;
+                      const pos = $head.before(d);
+                      current.push(
+                        Decoration.node(pos, pos + node.nodeSize, {
+                          class: "is-current",
+                        }),
+                      );
+                      break;
+                    }
+                    if (!notes.current.length)
+                      return current.length
+                        ? DecorationSet.create(state.doc, current)
+                        : DecorationSet.empty;
                     const { positions } = projection(state.doc);
-                    return DecorationSet.create(
-                      state.doc,
-                      notes.current
+                    return DecorationSet.create(state.doc, [
+                      ...current,
+                      ...notes.current
                         .filter(
                           (n) =>
                             !n.detached &&
@@ -154,7 +242,7 @@ export function Manuscript({
                             { class: "passage", "data-note": n.id },
                           ),
                         ]),
-                    );
+                    ]);
                   },
                 },
               }),
@@ -232,6 +320,10 @@ export function Manuscript({
             }
             return false;
           },
+          pointerdown: () => {
+            pointerAt.current = Date.now();
+            return false;
+          },
           keydown: (_v, e) => {
             if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z")
               kind.current = e.shiftKey ? "redo" : "undo";
@@ -269,6 +361,11 @@ export function Manuscript({
       },
       onSelectionUpdate: ({ editor: e }) => {
         if (sourceRef.current) return;
+        settle(() =>
+          e.isDestroyed || sourceRef.current
+            ? undefined
+            : e.view.coordsAtPos(e.state.selection.head),
+        );
         const { positions } = projection(e.state.doc);
         selection.current = {
           from: offset(positions, e.state.selection.from),
@@ -278,6 +375,17 @@ export function Manuscript({
     },
     [draft],
   );
+  // Redraw the dimming when it is switched; the first render already draws it.
+  const dimDrawn = useRef(dimming);
+  useEffect(() => {
+    if (!editor || editor.isDestroyed || dimDrawn.current === dimming) return;
+    dimDrawn.current = dimming;
+    editor.view.dispatch(editor.state.tr.setMeta("focus", dimming));
+  }, [editor, dimming]);
+  useLayoutEffect(() => {
+    if (source && typewriter)
+      settle(() => caretMark.current?.getBoundingClientRect());
+  }, [source, typewriter, raw, caret]);
   function focusRange(from: number, to: number) {
     selection.current = { from, to };
     if (sourceRef.current) {
@@ -401,7 +509,13 @@ export function Manuscript({
   );
   return (
     <div className="manuscript">
-      <div className="paper">
+      <div
+        className={
+          "paper" +
+          (dimming ? " dimming" : "") +
+          (typewriter ? " typewriter" : "")
+        }
+      >
         <h1>
           <button
             className="chapter-title"
@@ -464,6 +578,16 @@ export function Manuscript({
               <Timer />
             </button>
           )}
+          {focus && (
+            <button
+              title={"Focus mode (" + focusShortcut + ")"}
+              aria-label="Focus mode"
+              aria-pressed={focus.on}
+              onClick={focus.toggle}
+            >
+              <Focus />
+            </button>
+          )}
           <button
             title="Compare edits"
             aria-label="Compare edits"
@@ -499,16 +623,41 @@ export function Manuscript({
             <div aria-hidden="true" className="source-measure">
               {raw + "\u200b"}
             </div>
+            {focusOn && (
+              <div
+                aria-hidden="true"
+                className="source-shade"
+                data-dim={dimming}
+              >
+                {(() => {
+                  const p = paragraphAt(raw, caret);
+                  return (
+                    <>
+                      <span className="dim">{raw.slice(0, p.from)}</span>
+                      {raw.slice(p.from, caret)}
+                      <span ref={caretMark}>{"\u200b"}</span>
+                      {raw.slice(caret, p.to)}
+                      <span className="dim">{raw.slice(p.to)}</span>
+                      {"\u200b"}
+                    </>
+                  );
+                })()}
+              </div>
+            )}
             <textarea
               ref={area}
               aria-label="Markdown source"
-              className="source"
+              className={"source" + (dimming ? " shaded" : "")}
               value={raw}
+              onPointerDown={() => {
+                pointerAt.current = Date.now();
+              }}
               onSelect={(e) => {
                 selection.current = {
                   from: e.currentTarget.selectionStart,
                   to: e.currentTarget.selectionEnd,
                 };
+                setCaret(e.currentTarget.selectionEnd);
               }}
               onPaste={() => {
                 kind.current = "paste";
@@ -527,6 +676,7 @@ export function Manuscript({
                 else if (inputType.startsWith("delete"))
                   kind.current = "delete";
                 setRaw(e.target.value);
+                setCaret(e.target.selectionEnd);
                 if (!composing.current) change(e.target.value, e.target.value);
               }}
             />
