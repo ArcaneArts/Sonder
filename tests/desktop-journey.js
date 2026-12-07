@@ -386,6 +386,24 @@
           throw Error("Manuscript end clipped");
         pane.scrollTop = 0;
       }
+      // The pinned toolbar shares the header's blur, so one feather ends below both.
+      pane.scrollTop = 600;
+      pane.dispatchEvent(new Event("scroll"));
+      const tools = document.querySelector(".tools");
+      await wait(() => tools.dataset.pinned === "true", "pinned toolbar");
+      const material = document.querySelector(
+        ".workspace-bar > .scroll-material",
+      );
+      await wait(
+        () =>
+          getComputedStyle(material).display === "block" &&
+          material.getBoundingClientRect().bottom >
+            tools.getBoundingClientRect().bottom + 16,
+        "one continuous header material",
+      );
+      if (tools.querySelector(".scroll-material"))
+        throw Error("Toolbar draws a second blur layer");
+      pane.scrollTop = 0;
       await emit("passed");
       return;
     }
@@ -483,6 +501,21 @@
     await wait(
       () => editor()?.textContent === text,
       "switch to nested chapter",
+    );
+    const drafts = await button("Drafts", document.querySelector(".sidebar"));
+    if (drafts.getAttribute("aria-expanded") !== "true")
+      throw Error("Folder of the open chapter is collapsed");
+    await click("Drafts", document.querySelector(".sidebar"));
+    await wait(
+      () =>
+        drafts.getAttribute("aria-expanded") === "false" &&
+        drafts.closest(".folder").querySelector(".folder-children").inert,
+      "collapse folder",
+    );
+    await click("Drafts", document.querySelector(".sidebar"));
+    await wait(
+      () => !drafts.closest(".folder").querySelector(".folder-children").inert,
+      "expand folder",
     );
     await click("Projects");
     await click(project);

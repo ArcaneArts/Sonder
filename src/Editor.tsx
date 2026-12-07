@@ -25,7 +25,7 @@ import {
 import { NameDialog, Sheet } from "./Dialog";
 import { WritingSession, words, type Kind, type EditRange } from "./activity";
 import { anchor, recover, remap } from "./anchors";
-import { ScrollMaterial, SheetFooter } from "./ScrollMaterial";
+import { SheetFooter } from "./ScrollMaterial";
 import { CompareEdits } from "./CompareEdits";
 import { Draft } from "./drafts";
 import { chapterTitle, type Note } from "./projects";
@@ -413,7 +413,6 @@ export function Manuscript({
           />
         )}
         <div className="tools" role="toolbar" aria-label="Chapter tools">
-          <ScrollMaterial />
           {!source && (
             <>
               {tool("Heading", <Heading2 />, (e) =>

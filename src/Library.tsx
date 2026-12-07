@@ -1,7 +1,6 @@
 import { SheetFooter } from "./ScrollMaterial";
-import { useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
-  CornerLeftUp,
   ChevronRight,
   FileText,
   Folder,
@@ -39,8 +38,8 @@ type Props = {
   active?: string;
   selectProject: (p: Project) => Promise<void>;
 };
-// Walk each folder before its siblings so every descendant stays beside its parent.
-function projectTree(items: Item[]): Item[] {
+// Group rows by folder, folders first, so each branch renders beside its parent.
+function projectTree(items: Item[]) {
   const children = new Map<string, Item[]>();
   for (const item of items) {
     const folder = parent(item.path);
@@ -48,21 +47,24 @@ function projectTree(items: Item[]): Item[] {
     if (siblings) siblings.push(item);
     else children.set(folder, [item]);
   }
-  const tree: Item[] = [];
-  function visit(folder: string) {
-    const rows = children.get(folder) ?? [];
+  for (const rows of children.values())
     rows.sort(
       (a, b) =>
         Number(b.folder) - Number(a.folder) ||
         a.path.localeCompare(b.path, undefined, { numeric: true }),
     );
-    for (const row of rows) {
-      tree.push(row);
-      if (row.folder) visit(row.path);
-    }
+  return children;
+}
+const ancestors = (path: string) =>
+  path ? path.split("/").map((_, i, all) => all.slice(0, i + 1).join("/")) : [];
+function loadExpanded(root?: string) {
+  try {
+    return new Set<string>(
+      JSON.parse(localStorage.getItem("expanded:" + root) ?? "[]"),
+    );
+  } catch {
+    return new Set<string>();
   }
-  visit("");
-  return tree;
 }
 export function Library({
   flush,
@@ -81,6 +83,99 @@ export function Library({
     [dest, setDest] = useState(""),
     [error, setError] = useState("");
   const tree = useMemo(() => projectTree(p?.items ?? []), [p?.items]);
+  const [expanded, setExpanded] = useState(() => loadExpanded(p?.root));
+  const [expandedRoot, setExpandedRoot] = useState(p?.root);
+  if (expandedRoot !== p?.root) {
+    setExpandedRoot(p?.root);
+    setExpanded(loadExpanded(p?.root));
+  }
+  function saveExpanded(next: Set<string>) {
+    setExpanded(next);
+    try {
+      localStorage.setItem("expanded:" + p?.root, JSON.stringify([...next]));
+    } catch {
+      // Expansion is a convenience; the tree still works without storage.
+    }
+  }
+  // Reveal the folder that new files go into, which follows the open chapter.
+  useEffect(() => {
+    const missing = ancestors(folder).filter((path) => !expanded.has(path));
+    if (missing.length) saveExpanded(new Set([...expanded, ...missing]));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [folder, expandedRoot]);
+  function toggle(path: string) {
+    const next = new Set(expanded);
+    if (next.delete(path)) {
+      if (folder === path || folder.startsWith(path + "/"))
+        setFolder(parent(path));
+    } else {
+      next.add(path);
+      setFolder(path);
+    }
+    saveExpanded(next);
+  }
+  const target = folder ? " in " + disk.leaf(folder) : "";
+  function branch(path: string, depth: number): ReactNode {
+    return (tree.get(path) ?? []).map((i) => {
+      const open = i.folder && expanded.has(i.path);
+      const row = (
+        <div
+          className={"file-row " + (i.id === active ? "selected" : "")}
+          style={{ paddingInlineStart: Math.min(depth, 5) * 14 }}
+          onContextMenu={(e) => {
+            e.preventDefault();
+            setItem(i);
+            setDialog("actions");
+          }}
+        >
+          <button
+            title={i.path}
+            aria-current={i.id === active ? "page" : undefined}
+            aria-expanded={i.folder ? open : undefined}
+            data-target={i.folder && folder === i.path ? "true" : undefined}
+            onClick={() => {
+              if (i.folder) toggle(i.path);
+              else if (editable(i.path))
+                void choose(p!, i).catch((e) => showError(String(e)));
+              else
+                void disk
+                  .preview(p!.root + "/" + i.path)
+                  .catch((e) => showError(String(e)));
+            }}
+          >
+            {!i.folder ? <FileText /> : open ? <FolderOpen /> : <Folder />}
+            <span>{disk.leaf(i.path)}</span>
+            {i.folder && <ChevronRight className="disclosure" />}
+          </button>
+          <button
+            aria-label={"Actions for " + disk.leaf(i.path)}
+            onClick={() => {
+              setItem(i);
+              setDialog("actions");
+            }}
+          >
+            <MoreHorizontal />
+          </button>
+        </div>
+      );
+      if (!i.folder) return <Fragment key={i.id}>{row}</Fragment>;
+      return (
+        <div className="folder" key={i.id}>
+          {row}
+          <div className="folder-children" inert={!open}>
+            <div role="group" aria-label={disk.leaf(i.path)}>
+              {branch(i.path, depth + 1)}
+              {!tree.get(i.path)?.length && (
+                <small style={{ paddingInlineStart: (depth + 1) * 14 + 36 }}>
+                  Empty
+                </small>
+              )}
+            </div>
+          </div>
+        </div>
+      );
+    });
+  }
   const close = () => {
     setDialog("");
     setError("");
@@ -145,10 +240,10 @@ export function Library({
       {p && (
         <>
           <div className="rail-heading">
-            <span>{folder || p.meta.name}</span>
+            <span>{p.meta.name}</span>
             <div>
               <button
-                title="Import files"
+                title={"Import files" + target}
                 aria-label="Import files"
                 onClick={() =>
                   void (async () => {
@@ -163,14 +258,14 @@ export function Library({
                 <FileInput />
               </button>
               <button
-                title="New folder"
+                title={"New folder" + target}
                 aria-label="New folder"
                 onClick={() => setDialog("folder")}
               >
                 <FolderPlus />
               </button>
               <button
-                title="New chapter"
+                title={"New chapter" + target}
                 aria-label="New chapter"
                 onClick={() => setDialog("chapter")}
               >
@@ -178,59 +273,7 @@ export function Library({
               </button>
             </div>
           </div>
-          {folder && (
-            <button
-              title="Create files at project root"
-              onClick={() => setFolder("")}
-            >
-              <CornerLeftUp />
-              Project root
-            </button>
-          )}
-          <div className="files">
-            {tree.map((i) => (
-              <div
-                className={"file-row " + (i.id === active ? "selected" : "")}
-                key={i.id}
-                style={{
-                  paddingInlineStart:
-                    Math.min(i.path.split("/").length - 1, 5) * 10,
-                }}
-                onContextMenu={(e) => {
-                  e.preventDefault();
-                  setItem(i);
-                  setDialog("actions");
-                }}
-              >
-                <button
-                  title={i.path}
-                  aria-current={i.id === active ? "page" : undefined}
-                  aria-pressed={i.folder ? folder === i.path : undefined}
-                  onClick={() => {
-                    if (i.folder) setFolder(i.path);
-                    else if (editable(i.path))
-                      void choose(p, i).catch((e) => showError(String(e)));
-                    else
-                      void disk
-                        .preview(p.root + "/" + i.path)
-                        .catch((e) => showError(String(e)));
-                  }}
-                >
-                  {i.folder ? <Folder /> : <FileText />}
-                  <span>{disk.leaf(i.path)}</span>
-                </button>
-                <button
-                  aria-label={"Actions for " + disk.leaf(i.path)}
-                  onClick={() => {
-                    setItem(i);
-                    setDialog("actions");
-                  }}
-                >
-                  <MoreHorizontal />
-                </button>
-              </div>
-            ))}
-          </div>
+          <div className="files">{branch("", 0)}</div>
         </>
       )}
       {dialog === "project" && (

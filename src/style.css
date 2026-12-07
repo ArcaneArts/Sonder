@@ -779,7 +779,6 @@ blockquote {
   padding-top: clamp(18px, 3vw, 44px);
 }
 .content[data-top="true"] .workspace-bar > .scroll-material,
-.tools[data-pinned="true"] > .scroll-material,
 .content[data-bottom="true"] ~ .mobile-nav > .scroll-material,
 .dialog[data-top="true"] .sheet-heading > .scroll-material,
 .dialog[data-bottom="true"] .sheet-actions > .scroll-material {
@@ -787,16 +786,13 @@ blockquote {
 }
 .tools {
   position: sticky;
-  z-index: 2;
+  z-index: 4;
   top: var(--workspace-bar-height, 48px);
   padding-block: 5px;
 }
-.tools > .scroll-material {
-  inset-inline: -12px;
-  --feather: 1.45rem;
-}
+/* A pinned toolbar joins the header's material: one blur, one feather, no seam between them. */
 .content:has(.tools[data-pinned="true"]) .workspace-bar > .scroll-material {
-  --feather: 0.5rem;
+  height: calc(100% + var(--tools-height, 0px) + var(--feather));
 }
 .dialog {
   padding: 0;
@@ -1040,9 +1036,6 @@ blockquote {
 .project-sidebar .rail-heading > div {
   display: flex;
 }
-.files button[aria-pressed="true"] {
-  color: var(--accent);
-}
 .mobile-files {
   display: none;
 }
@@ -1092,4 +1085,55 @@ blockquote {
 }
 .diff-gap {
   color: var(--muted);
+}
+
+/* Folders expand in place with the sidebar's collapse motion (Prism's grid-row transition). */
+.folder-children {
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transition-property: grid-template-rows, opacity;
+}
+.folder-children[inert] {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+.folder-children > div {
+  display: grid;
+  gap: 2px;
+  min-height: 0;
+  overflow: hidden;
+}
+.folder-children small {
+  padding-block: 6px;
+}
+.file-row .disclosure {
+  margin-left: auto;
+  width: 14px;
+  height: 14px;
+  color: var(--muted);
+  transition-property: transform;
+}
+.file-row [aria-expanded="true"] .disclosure {
+  transform: rotate(90deg);
+}
+.files button[data-target="true"] > span {
+  color: var(--accent);
+}
+.sidebar nav button,
+.settings-link,
+.file-row,
+.file-row button {
+  transition-property: color, background-color;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .folder-children,
+  .file-row .disclosure,
+  .sidebar nav button,
+  .settings-link,
+  .file-row,
+  .file-row button {
+    transition-duration: 360ms;
+    transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  }
 }

@@ -50,6 +50,8 @@ export function useScrollSurface<T extends HTMLElement>() {
         el.style.setProperty("--workspace-bar-height", height + "px");
         const tools = el.querySelector<HTMLElement>(".tools");
         if (tools)
+          el.style.setProperty("--tools-height", tools.offsetHeight + "px");
+        if (tools)
           tools.dataset.pinned = String(
             top &&
               tools.getBoundingClientRect().top <=
