@@ -16,6 +16,7 @@ import { Manuscript } from "./Editor";
 import { Search, type Jump } from "./Search";
 import { Stats } from "./Stats";
 import { Outline } from "./Outline";
+import { GoalNotice, GoalReadout, GoalsSheet, useGoals } from "./GoalsView";
 import { readingOrder } from "./chapters";
 import { Settings, usePreferences } from "./Settings";
 import { Draft, observeText } from "./drafts";
@@ -26,6 +27,7 @@ import {
   chapterFilename,
   roots,
   notes,
+  manuscriptWords,
   parent,
   type Item,
   type Project,
@@ -44,6 +46,15 @@ function App() {
     [status, setStatus] = useState(""),
     [error, setError] = useState("");
   const prefs = usePreferences();
+  const goals = useGoals(projects);
+  const [goalSheet, setGoalSheet] = useState<{ words?: number }>();
+  async function openGoals() {
+    const counts = project ? await manuscriptWords(project) : {};
+    setGoalSheet({
+      words: Object.values(counts).reduce((a, b) => a + b, 0),
+    });
+  }
+  const showGoals = () => void openGoals().catch((e) => setError(String(e)));
   const theme = prefs.theme.value;
   const current = useRef<Draft | undefined>(undefined),
     request = useRef(0);
@@ -310,6 +321,8 @@ function App() {
               draft={draft}
               rename={renameChapter}
               jump={jump}
+              goal={<GoalReadout goals={goals} open={showGoals} />}
+              onActivity={goals.add}
             />
           )}
           {view === "Write" && project && !draft && (
@@ -324,6 +337,8 @@ function App() {
               update={update}
               choose={choose}
               showError={setError}
+              today={goals.today}
+              openGoals={showGoals}
               povOptions={[
                 ...new Set(
                   Object.values(project.meta.outline)
@@ -337,7 +352,9 @@ function App() {
             <Search projects={projects} current={project} choose={choose} />
           )}
           {view === "Settings" && <Settings prefs={prefs} />}
-          {view === "Stats" && <Stats projects={projects} />}
+          {view === "Stats" && (
+            <Stats projects={projects} goals={goals} openGoals={showGoals} />
+          )}
           {(view === "Projects" || view === "Files") && (
             <div className="view library-view">
               <h1>{view === "Projects" ? "Projects" : project?.meta.name}</h1>
@@ -349,6 +366,16 @@ function App() {
           )}
         </div>
       </section>
+      <GoalNotice goals={goals} />
+      {goalSheet && (
+        <GoalsSheet
+          goals={goals}
+          project={project}
+          projectWords={goalSheet.words}
+          update={update}
+          close={() => setGoalSheet(undefined)}
+        />
+      )}
       <div className="mobile-nav">
         <ScrollMaterial edge="bottom" />
         {nav(true)}

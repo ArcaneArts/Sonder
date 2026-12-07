@@ -4,7 +4,8 @@ import { Activity as Pulse, ArrowUpRight, X } from "lucide-react";
 import { Sheet } from "./Dialog";
 import { history } from "./drafts";
 import { dayKey, totals, weekKey, type Activity } from "./activity";
-import type { Project } from "./projects";
+import { manuscriptWords, type Project } from "./projects";
+import { GoalsSection, type Goals } from "./GoalsView";
 type Row = Activity & { root: string };
 const number = (n: number) =>
   Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }).format(n);
@@ -29,7 +30,38 @@ function duration(ms: number) {
       ? number(s / 60) + " min"
       : number(s / 3600) + " hr";
 }
-export function Stats({ projects }: { projects: Project[] }) {
+export function Stats({
+  projects,
+  goals,
+  openGoals,
+}: {
+  projects: Project[];
+  goals: Goals;
+  openGoals: () => void;
+}) {
+  const [bookWords, setBookWords] = useState<Record<string, number>>({});
+  useEffect(() => {
+    let live = true;
+    void Promise.all(
+      projects
+        .filter((p) => p.meta.target)
+        .map(
+          async (p) =>
+            [
+              p.root,
+              Object.values(await manuscriptWords(p)).reduce(
+                (a, b) => a + b,
+                0,
+              ),
+            ] as const,
+        ),
+    ).then((pairs) => {
+      if (live) setBookWords(Object.fromEntries(pairs));
+    });
+    return () => {
+      live = false;
+    };
+  }, [projects]);
   const [all, setAll] = useState<Row[]>([]),
     [root, setRoot] = useState(""),
     [doc, setDoc] = useState(""),
@@ -167,6 +199,12 @@ export function Stats({ projects }: { projects: Project[] }) {
   return (
     <div className="view stats">
       <h1>Writing statistics</h1>
+      <GoalsSection
+        goals={goals}
+        projects={projects}
+        counts={bookWords}
+        open={openGoals}
+      />
       <div className="filter-summary">
         <button onClick={() => setFilterOpen(true)}>Filter statistics</button>
         <small>

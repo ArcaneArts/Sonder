@@ -1347,3 +1347,159 @@ blockquote {
     display: none;
   }
 }
+
+/* Chart hues stepped per theme (validated: adjacent and all-pairs CVD and normal-vision separation). */
+:root {
+  --viz-1: #338ced;
+  --viz-2: #e76624;
+  --viz-3: #00a888;
+  --viz-idle: #71717a;
+}
+:root[data-theme="light"] {
+  --viz-1: #257de0;
+  --viz-2: #f47230;
+  --viz-3: #00b894;
+  --viz-idle: #a1a1aa;
+}
+@media (prefers-color-scheme: light) {
+  :root[data-theme="system"] {
+    --viz-1: #257de0;
+    --viz-2: #f47230;
+    --viz-3: #00b894;
+    --viz-idle: #a1a1aa;
+  }
+}
+
+/* Goals */
+.goal-readout {
+  padding: 0;
+  font-size: 12px;
+  color: var(--muted);
+  gap: 6px;
+}
+.goal-readout:hover {
+  background: transparent;
+  color: var(--fg);
+}
+.goal-readout svg {
+  width: 14px;
+  height: 14px;
+}
+.ring circle {
+  fill: none;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+.goals-section {
+  margin-bottom: 36px;
+}
+.goals-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.goals-heading h2 {
+  margin: 0;
+}
+.goals-heading button {
+  background: var(--surface);
+}
+.goals-section .metrics {
+  margin: 18px 0 20px;
+}
+.goals-section details {
+  margin-top: 10px;
+  font-size: 13px;
+}
+.goals-section summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+.goals-section table {
+  border-collapse: collapse;
+  margin-top: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.goals-section :is(th, td) {
+  text-align: left;
+  font-weight: 400;
+  padding: 2px 14px 2px 0;
+}
+.charts article > small {
+  display: block;
+  margin-top: 10px;
+}
+.pace-line,
+.target-line {
+  color: var(--muted);
+  margin: 0 0 12px;
+}
+.target-line button {
+  padding: 2px 6px;
+  color: var(--accent);
+}
+.goal-form h3 {
+  margin: 22px 0 0;
+  font-size: 15px;
+}
+.goal-form > small {
+  display: block;
+  color: var(--muted);
+  margin-top: -4px;
+}
+
+/* Floating notices blur what is behind them and slide in from below. */
+.toast {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 7;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(420px, calc(100vw - 32px));
+  padding: 10px 8px 10px 14px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--surface) 78%, transparent);
+  -webkit-backdrop-filter: blur(16px) saturate(1.4);
+  backdrop-filter: blur(16px) saturate(1.4);
+  box-shadow: 0 8px 30px #0003;
+  animation: toast-in 400ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.toast > svg {
+  color: var(--viz-2);
+  width: 18px;
+  flex: none;
+}
+.toast button {
+  padding: 6px;
+  color: var(--muted);
+}
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+@media (max-width: 639px) {
+  /* The software keyboard covers the bottom of a phone, so notices drop in from the top. */
+  .toast {
+    left: 16px;
+    right: 16px;
+    top: calc(8px + env(safe-area-inset-top) + var(--viewport-top, 0px));
+    bottom: auto;
+    max-width: none;
+    animation-name: toast-drop;
+  }
+}
+.charts svg text.axis {
+  fill: var(--muted);
+  font-size: 18px;
+}
+@keyframes toast-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-12px);
+  }
+}

@@ -3,6 +3,7 @@ import { Pencil } from "lucide-react";
 import { Sheet } from "./Dialog";
 import { SheetFooter } from "./ScrollMaterial";
 import { useReorder } from "./Reorder";
+import { paceText } from "./GoalsView";
 import { read } from "./files";
 import { words } from "./activity";
 import { manuscriptText } from "./manuscript";
@@ -26,13 +27,13 @@ import {
 } from "./projects";
 
 const number = (n: number) => Intl.NumberFormat().format(n);
-// Status colors run from quiet to accent so finished work stands out in the bar.
+// Ideas stay neutral; the three working states use the validated chart hues.
 export const statusColor: Record<Status | "None", string> = {
   None: "var(--hover)",
-  Idea: "#b793ec",
-  Drafting: "#338ced",
-  Revising: "#e76624",
-  Done: "#48b99e",
+  Idea: "var(--viz-idle)",
+  Drafting: "var(--viz-1)",
+  Revising: "var(--viz-2)",
+  Done: "var(--viz-3)",
 };
 
 export function Outline({
@@ -41,12 +42,16 @@ export function Outline({
   choose,
   showError,
   povOptions = [],
+  today,
+  openGoals,
 }: {
   project: Project;
   update: (p: Project) => void;
   choose: (p: Project, item: Item) => Promise<void>;
   showError: (s: string) => void;
   povOptions?: string[];
+  today: string;
+  openGoals: () => void;
 }) {
   const chapters = useMemo(
     () => readingOrder(p.items, p.meta.order),
@@ -112,6 +117,16 @@ export function Outline({
           {total === 1 ? "chapter" : "chapters"} done
           {ready && <> · {number(totalWords)} words</>}
         </p>
+        {ready && (
+          <p className="target-line">
+            {p.meta.target
+              ? paceText(p.meta.target, totalWords, today)
+              : "No length target yet."}{" "}
+            <button onClick={openGoals}>
+              {p.meta.target ? "Edit target" : "Set a target"}
+            </button>
+          </p>
+        )}
         <div
           className="status-bar"
           role="img"

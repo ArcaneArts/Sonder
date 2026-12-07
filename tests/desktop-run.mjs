@@ -174,6 +174,20 @@ try {
   await writeFile(join(book, "Part One/Aardvark.md"), "Added elsewhere");
   run(books, "outline-reopen", 390);
   run(books, "outline-tablet", 820);
+  const goalLibrary = join(sandbox, "goals");
+  await mkdir(join(goalLibrary, "Novel"), { recursive: true });
+  await writeFile(join(goalLibrary, "Novel/Opening.md"), "One two three four");
+  run(goalLibrary, "goals");
+  assert.equal(
+    await readFile(join(goalLibrary, "Novel/Opening.md"), "utf8"),
+    "One two three four five six seven eight nine",
+  );
+  const novel = JSON.parse(
+    await readFile(join(goalLibrary, "Novel/.sonder/project.json"), "utf8"),
+  );
+  assert.equal(novel.target.words, 20);
+  assert.equal(novel.target.startWords, 4);
+  run(goalLibrary, "goals-reopen", 390);
   const materialLibrary = join(sandbox, "material");
   await mkdir(materialLibrary);
   run(materialLibrary, "material", 390);

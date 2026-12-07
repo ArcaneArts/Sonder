@@ -23,7 +23,13 @@ import {
   History,
 } from "lucide-react";
 import { NameDialog, Sheet } from "./Dialog";
-import { WritingSession, words, type Kind, type EditRange } from "./activity";
+import {
+  WritingSession,
+  words,
+  type Activity,
+  type Kind,
+  type EditRange,
+} from "./activity";
 import { anchor, recover, remap } from "./anchors";
 import { SheetFooter } from "./ScrollMaterial";
 import { CompareEdits } from "./CompareEdits";
@@ -39,9 +45,13 @@ export function Manuscript({
   draft,
   rename,
   jump,
+  goal,
+  onActivity,
 }: {
   draft: Draft;
   rename: (name: string) => Promise<void>;
+  goal?: React.ReactNode;
+  onActivity?: (event: Activity) => void;
   jump?: { text: string; occurrence?: number; note?: string; nonce: number };
 }) {
   const [source, setSource] = useState(false),
@@ -89,6 +99,7 @@ export function Manuscript({
     origin.current = undefined;
     range.current = undefined;
     if (event) typed.current += event.typed;
+    if (event) onActivity?.(event);
     draft.edit(body, notes.current, event);
     if (event) setCount((v) => v + event.net);
   }
@@ -526,6 +537,7 @@ export function Manuscript({
               characters typed this session
             </span>
           )}
+          {live && goal}
         </footer>
       </div>
       {rail && (

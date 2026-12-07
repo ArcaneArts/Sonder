@@ -6,6 +6,10 @@ import {
   orderSchema,
   type ChapterMeta,
 } from "./chapters";
+import { targetSchema, type Target } from "./goals";
+import { readingOrder } from "./chapters";
+import { words } from "./activity";
+import { manuscriptText } from "./manuscript";
 export { editable };
 export const noteSchema = z.object({
   id: z.string(),
@@ -26,6 +30,7 @@ const manifestSchema = z.object({
   files: z.record(z.string(), z.uuid()),
   order: orderSchema.default({}),
   outline: z.record(z.string(), chapterMetaSchema).default({}),
+  target: targetSchema.optional(),
 });
 type Manifest = z.infer<typeof manifestSchema>;
 export type Item = { path: string; folder: boolean; id: string };
@@ -237,4 +242,17 @@ export function saveChapterMeta(p: Project, id: string, value: ChapterMeta) {
     if (Object.keys(clean).length) meta.outline[id] = clean;
     else delete meta.outline[id];
   });
+}
+export function saveTarget(p: Project, target: Target | undefined) {
+  return changeManifest(p, (meta) => {
+    if (target) meta.target = target;
+    else delete meta.target;
+  });
+}
+// Word counts of every chapter in reading order, read from the files on disk.
+export async function manuscriptWords(p: Project) {
+  const counts: Record<string, number> = {};
+  for (const c of readingOrder(p.items, p.meta.order))
+    counts[c.id] = words(manuscriptText(await disk.read(location(p, c.path))));
+  return counts;
 }

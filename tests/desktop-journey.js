@@ -65,6 +65,11 @@
   const editor = () => document.querySelector(".tiptap");
   const text = "The shore remembers.";
   try {
+    // Goals live in this device's storage; each run starts without them unless a phase sets them.
+    if (!window.journeyPhase.startsWith("goals")) {
+      localStorage.removeItem("goals");
+      localStorage.removeItem("goal-celebrated");
+    }
     if (
       ["set-preferences", "restore-preferences"].includes(window.journeyPhase)
     ) {
@@ -210,8 +215,8 @@
       await click("Stats");
       await wait(
         () =>
-          document.querySelector(".metrics strong")?.textContent !== "0" &&
-          document.querySelector(".metrics strong"),
+          document.querySelector(".stats > .metrics strong")?.textContent !==
+            "0" && document.querySelector(".stats > .metrics strong"),
         "reopened activity",
       );
       await click("Write");
@@ -538,6 +543,123 @@
       await emit("passed");
       return;
     }
+    const today = () => {
+      const d = new Date();
+      return [
+        d.getFullYear(),
+        String(d.getMonth() + 1).padStart(2, "0"),
+        String(d.getDate()).padStart(2, "0"),
+      ].join("-");
+    };
+    const readout = () =>
+      document
+        .querySelector(".goal-readout")
+        ?.textContent.replace(/\s+/g, " ")
+        .trim();
+    const tile = (label) =>
+      [...document.querySelectorAll(".goals-section .metrics > div")]
+        .find((e) => e.querySelector("small")?.textContent === label)
+        ?.querySelector("strong")?.textContent;
+    if (window.journeyPhase === "goals") {
+      localStorage.removeItem("goals");
+      localStorage.removeItem("goal-celebrated");
+      await click("Novel");
+      await wait(() => readout() === "Set a daily goal", "goal prompt");
+      await click("Set a daily goal");
+      const fields = () => sheet().querySelectorAll("input");
+      const set = (field, value) => {
+        Object.getOwnPropertyDescriptor(
+          HTMLInputElement.prototype,
+          "value",
+        ).set.call(field, value);
+        field.dispatchEvent(new Event("input", { bubbles: true }));
+        field.dispatchEvent(new Event("change", { bubbles: true }));
+      };
+      await wait(
+        () => sheet()?.querySelectorAll("input").length === 3,
+        "goal form",
+      );
+      set(fields()[0], "5");
+      set(fields()[1], "20");
+      const d = new Date();
+      d.setDate(d.getDate() + 3);
+      const deadline = [
+        d.getFullYear(),
+        String(d.getMonth() + 1).padStart(2, "0"),
+        String(d.getDate()).padStart(2, "0"),
+      ].join("-");
+      set(fields()[2], deadline);
+      await shot("goals-sheet-dark", "dark");
+      await click("Save goals", sheet());
+      await wait(
+        () => readout() === "0 / 5 net words today",
+        "imported text is not today's progress",
+      );
+      const ed = editor();
+      ed.focus();
+      const range = document.createRange();
+      range.selectNodeContents(ed.querySelector("p"));
+      range.collapse(false);
+      getSelection().removeAllRanges();
+      getSelection().addRange(range);
+      document.execCommand("insertText", false, " five six seven eight nine");
+      await wait(() => readout() === "5 / 5 net words today · 1", "goal met");
+      await wait(
+        () =>
+          document
+            .querySelector(".toast")
+            ?.textContent.includes("Daily goal met: 5 net words."),
+        "celebration",
+      );
+      await shot("goal-toast-dark", "dark");
+      await click("Dismiss", document.querySelector(".toast"));
+      await wait(() => !document.querySelector(".toast"), "dismissed");
+      await click("Outline", document.querySelector(".sidebar"));
+      await wait(
+        () =>
+          document
+            .querySelector(".target-line")
+            ?.textContent.startsWith(
+              "9 of 20 words (45%) · 3 words a day, including today, to finish by",
+            ),
+        "pace from words on disk",
+      );
+      await click("Stats");
+      await wait(
+        () =>
+          tile("Current streak") === "1 day" &&
+          tile("Goal met, last 28 days") === "1 day" &&
+          tile("Today") === "5 / 5",
+        "goal history",
+      );
+      await shot("goals-stats-dark", "dark");
+      await shot("goals-stats-light", "light");
+      document.documentElement.dataset.theme = "system";
+      await emit("passed");
+      return;
+    }
+    if (window.journeyPhase === "goals-reopen") {
+      await click("Novel");
+      await wait(
+        () => readout() === "5 / 5 net words today · 1",
+        "goal progress after relaunch",
+      );
+      await delay(600);
+      if (document.querySelector(".toast"))
+        throw Error("Celebration repeated after relaunch");
+      await click("Stats");
+      await wait(() => tile("Longest streak") === "1 day", "streak persists");
+      await shot("goals-stats-phone", "dark");
+      await click("Edit goals");
+      await wait(
+        () => sheet()?.querySelector("input").value === "5",
+        "goal saved",
+      );
+      await shot("goals-sheet-phone", "light");
+      document.documentElement.dataset.theme = "system";
+      await emit("passed");
+      return;
+    }
     if (window.journeyPhase === "scroll") {
       await click("Long draft");
       await wait(editor, "long chapter opened directly");
@@ -665,7 +787,7 @@
     await click("Stats");
     await wait(
       () =>
-        document.querySelector(".metrics strong")?.textContent ===
+        document.querySelector(".stats > .metrics strong")?.textContent ===
         String(text.length),
       "direct character count",
     );
