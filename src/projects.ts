@@ -1,5 +1,12 @@
 import { z } from "zod";
 import * as disk from "./files";
+import {
+  chapterMetaSchema,
+  editable,
+  orderSchema,
+  type ChapterMeta,
+} from "./chapters";
+export { editable };
 export const noteSchema = z.object({
   id: z.string(),
   from: z.number(),
@@ -17,6 +24,8 @@ const manifestSchema = z.object({
   id: z.uuid(),
   name: z.string(),
   files: z.record(z.string(), z.uuid()),
+  order: orderSchema.default({}),
+  outline: z.record(z.string(), chapterMetaSchema).default({}),
 });
 type Manifest = z.infer<typeof manifestSchema>;
 export type Item = { path: string; folder: boolean; id: string };
@@ -26,7 +35,6 @@ export const location = (p: Project, path: string) => p.root + "/" + path;
 export const parent = (path: string) => path.split("/").slice(0, -1).join("/");
 export const inside = (folder: string, name: string) =>
   folder ? folder + "/" + name : name;
-export const editable = (path: string) => /\.(md|markdown|txt)$/i.test(path);
 export function chapterTitle(path: string) {
   return disk.leaf(path).replace(/\.(md|markdown|txt)$/i, "");
 }
@@ -68,7 +76,14 @@ export async function openProject(
   );
   const meta: Manifest = existing
     ? manifestSchema.parse(JSON.parse(await disk.read(manifest(root))))
-    : { version: 1, id: crypto.randomUUID(), name, files: {} };
+    : {
+        version: 1,
+        id: crypto.randomUUID(),
+        name,
+        files: {},
+        order: {},
+        outline: {},
+      };
   const files = await scan(root);
   const opFile = root + "/.sonder/move.json";
   if (
@@ -198,4 +213,28 @@ export async function putNotes(p: Project, id: string, list: Note[]) {
   const folder = location(p, ".sonder/notes");
   await disk.mkdir(folder);
   await disk.write(folder + "/" + id + ".json", json(list));
+}
+
+// Apply a change to the latest manifest on disk so concurrent file operations are not lost.
+async function changeManifest(p: Project, change: (meta: Manifest) => void) {
+  const meta = manifestSchema.parse(
+    JSON.parse(await disk.read(manifest(p.root))),
+  );
+  change(meta);
+  await disk.write(manifest(p.root), json(meta));
+  return { ...p, meta };
+}
+export function saveOrder(p: Project, key: string, ids: string[]) {
+  return changeManifest(p, (meta) => {
+    meta.order[key] = ids;
+  });
+}
+export function saveChapterMeta(p: Project, id: string, value: ChapterMeta) {
+  return changeManifest(p, (meta) => {
+    const clean = Object.fromEntries(
+      Object.entries(value).filter(([, v]) => v !== undefined && v !== ""),
+    );
+    if (Object.keys(clean).length) meta.outline[id] = clean;
+    else delete meta.outline[id];
+  });
 }

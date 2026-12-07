@@ -150,6 +150,30 @@ try {
     ).join("\n\n"),
   );
   run(fixture, "scroll");
+  const books = join(sandbox, "books"),
+    book = join(books, "Book");
+  await mkdir(join(book, "Part One"), { recursive: true });
+  await writeFile(join(book, "Part One/Beta.md"), "Beta words here");
+  await writeFile(join(book, "Part One/Alpha.md"), "Alpha one");
+  await writeFile(join(book, "Gamma.md"), "Gamma");
+  run(books, "outline");
+  const meta = JSON.parse(
+    await readFile(join(book, ".sonder/project.json"), "utf8"),
+  );
+  const id = (path) => meta.files[path];
+  assert.deepEqual(meta.order[""], [id("Gamma.md"), id("Part One")]);
+  assert.deepEqual(meta.order[id("Part One")], [
+    id("Part One/Beta.md"),
+    id("Part One/Alpha.md"),
+  ]);
+  assert.deepEqual(meta.outline[id("Gamma.md")], { status: "Done" });
+  assert.deepEqual(meta.outline[id("Part One/Beta.md")], {
+    synopsis: "The lighthouse goes dark",
+    pov: "Mara",
+  });
+  await writeFile(join(book, "Part One/Aardvark.md"), "Added elsewhere");
+  run(books, "outline-reopen", 390);
+  run(books, "outline-tablet", 820);
   const materialLibrary = join(sandbox, "material");
   await mkdir(materialLibrary);
   run(materialLibrary, "material", 390);

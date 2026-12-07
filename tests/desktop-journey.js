@@ -43,6 +43,18 @@
     e.dispatchEvent(new Event("input", { bubbles: true }));
     return e;
   }
+  // Saves a screenshot when the runner sets SONDER_SHOTS; otherwise does nothing.
+  async function shot(name, theme) {
+    if (!window.journeyShots) return;
+    if (theme) document.documentElement.dataset.theme = theme;
+    await delay(700);
+    const done = new Promise((resolve) => (window.journeyShotDone = resolve));
+    await window.__TAURI_INTERNALS__.invoke("plugin:event|emit", {
+      event: "journey-shot",
+      payload: name + "-" + innerWidth,
+    });
+    await done;
+  }
   const sheet = () => document.querySelector("[role=dialog]");
   async function name(s, v, action) {
     await click(s);
@@ -360,6 +372,169 @@
       await click("Close", sheet());
       if (document.querySelector("textarea.source").value !== "A restless sea.")
         throw Error("Comparison changed draft");
+      await emit("passed");
+      return;
+    }
+    const outlineTitles = () =>
+      [...document.querySelectorAll(".outline-title")].map((e) =>
+        e.textContent.trim(),
+      );
+    const rowFor = (label) =>
+      [...document.querySelectorAll(".sidebar [data-reorder-id]")].find(
+        (row) => row.querySelector("button span")?.textContent === label,
+      );
+    if (window.journeyPhase === "outline") {
+      await click("Book");
+      await wait(
+        () => document.querySelector("h1")?.textContent === "Alpha",
+        "first chapter in default reading order",
+      );
+      const names = () =>
+        [...document.querySelectorAll(".sidebar .file-row button span")].map(
+          (e) => e.textContent,
+        );
+      await wait(
+        () => names().join() === "Outline,Part One,Alpha.md,Beta.md,Gamma.md",
+        "default sidebar order",
+      );
+      // Drag Beta above Alpha with the mouse.
+      const beta = rowFor("Beta.md"),
+        alpha = rowFor("Alpha.md");
+      const at = (e, y) => {
+        const r = e.getBoundingClientRect();
+        return { x: r.left + 40, y: y ?? r.top + r.height / 2 };
+      };
+      const pointer = (type, { x, y }, target = window) =>
+        target.dispatchEvent(
+          new PointerEvent(type, {
+            bubbles: true,
+            clientX: x,
+            clientY: y,
+            button: 0,
+            pointerType: "mouse",
+            isPrimary: true,
+          }),
+        );
+      pointer("pointerdown", at(beta), beta);
+      pointer("pointermove", at(beta, at(beta).y - 10));
+      pointer("pointermove", at(alpha, alpha.getBoundingClientRect().top + 3));
+      await wait(() => alpha.dataset.drop === "before", "drop indicator");
+      pointer("pointerup", at(alpha, alpha.getBoundingClientRect().top + 3));
+      await wait(
+        () => names().join() === "Outline,Part One,Beta.md,Alpha.md,Gamma.md",
+        "dragged order",
+      );
+      // Move Gamma above Part One from the keyboard.
+      const gamma = rowFor("Gamma.md").querySelector("button");
+      gamma.focus();
+      gamma.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "ArrowUp",
+          altKey: true,
+          bubbles: true,
+        }),
+      );
+      await wait(
+        () => names().join() === "Outline,Gamma.md,Part One,Beta.md,Alpha.md",
+        "keyboard order",
+      );
+      await click("Outline", document.querySelector(".sidebar"));
+      await wait(
+        () => outlineTitles().join() === "Gamma,Beta,Alpha",
+        "outline in reading order",
+      );
+      await wait(
+        () =>
+          document.querySelector(".book-progress p")?.textContent ===
+          "0 of 3 chapters done · 6 words",
+        "book progress",
+      );
+      const status = document.querySelector('[aria-label="Status of Gamma"]');
+      status.value = "Done";
+      status.dispatchEvent(new Event("change", { bubbles: true }));
+      await wait(
+        () =>
+          document
+            .querySelector(".book-progress p")
+            ?.textContent.startsWith("1 of 3"),
+        "status counts toward progress",
+      );
+      await click("Edit details for Beta");
+      await input("[role=dialog] input", "The lighthouse goes dark");
+      const pov = sheet().querySelectorAll("input")[1];
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      ).set.call(pov, "Mara");
+      pov.dispatchEvent(new Event("input", { bubbles: true }));
+      await click("Save", sheet());
+      await wait(
+        () =>
+          !sheet() &&
+          document.body.innerText.includes("The lighthouse goes dark") &&
+          document.body.innerText.includes("POV Mara"),
+        "chapter details",
+      );
+      await shot("outline-dark", "dark");
+      await shot("outline-light", "light");
+      await emit("passed");
+      return;
+    }
+    if (window.journeyPhase === "outline-reopen") {
+      // Without a remembered chapter, the project opens at the start of its reading order.
+      localStorage.removeItem("chapter:" + window.journeyLibrary + "/Book");
+      await click("Book");
+      await wait(
+        () => document.querySelector("h1")?.textContent === "Gamma",
+        "saved reading order opens the first chapter",
+      );
+      await click("Files");
+      await click("Outline");
+      await wait(
+        () => outlineTitles().join() === "Gamma,Beta,Alpha,Aardvark",
+        "outside file appended after relaunch",
+      );
+      await wait(
+        () =>
+          document
+            .querySelector(".book-progress p")
+            ?.textContent.startsWith("1 of 4") &&
+          document.body.innerText.includes("The lighthouse goes dark"),
+        "outline details after relaunch",
+      );
+      await click("Beta");
+      await wait(
+        () => document.querySelector("h1")?.textContent === "Beta",
+        "open Beta",
+      );
+      await click("Rename chapter");
+      await input("[role=dialog] input", "Bravo");
+      await click("Rename", sheet());
+      await wait(() => !sheet(), "rename closed");
+      await click("Files");
+      await click("Outline");
+      await wait(
+        () =>
+          outlineTitles().join() === "Gamma,Bravo,Alpha,Aardvark" &&
+          document.body.innerText.includes("POV Mara"),
+        "order and details follow a rename",
+      );
+      await shot("outline-phone-dark", "dark");
+      await click("Edit details for Bravo");
+      await shot("outline-sheet-light", "light");
+      await click("Cancel", sheet());
+      await click("Files");
+      await shot("files-phone-light");
+      await emit("passed");
+      return;
+    }
+    if (window.journeyPhase === "outline-tablet") {
+      await click("Book");
+      await click("Outline", document.querySelector(".sidebar"));
+      await wait(() => outlineTitles().length === 4, "tablet outline");
+      await shot("outline-tablet-dark", "dark");
+      await shot("outline-tablet-light", "light");
+      document.documentElement.dataset.theme = "system";
       await emit("passed");
       return;
     }

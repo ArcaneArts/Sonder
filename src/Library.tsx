@@ -10,7 +10,10 @@ import {
   Plus,
   Trash2,
   FileInput,
+  ListOrdered,
 } from "lucide-react";
+import { folderKey, placeAmong, tree as projectTree } from "./chapters";
+import { useReorder } from "./Reorder";
 import { NameDialog, Sheet } from "./Dialog";
 import * as disk from "./files";
 import {
@@ -23,6 +26,7 @@ import {
   parent,
   relocate,
   remember,
+  saveOrder,
   type Item,
   type Project,
 } from "./projects";
@@ -37,24 +41,8 @@ type Props = {
   showError: (s: string) => void;
   active?: string;
   selectProject: (p: Project) => Promise<void>;
+  outline?: { open: () => void; current: boolean };
 };
-// Group rows by folder, folders first, so each branch renders beside its parent.
-function projectTree(items: Item[]) {
-  const children = new Map<string, Item[]>();
-  for (const item of items) {
-    const folder = parent(item.path);
-    const siblings = children.get(folder);
-    if (siblings) siblings.push(item);
-    else children.set(folder, [item]);
-  }
-  for (const rows of children.values())
-    rows.sort(
-      (a, b) =>
-        Number(b.folder) - Number(a.folder) ||
-        a.path.localeCompare(b.path, undefined, { numeric: true }),
-    );
-  return children;
-}
 const ancestors = (path: string) =>
   path ? path.split("/").map((_, i, all) => all.slice(0, i + 1).join("/")) : [];
 function loadExpanded(root?: string) {
@@ -77,12 +65,33 @@ export function Library({
   active,
   selectProject,
   showError,
+  outline,
 }: Props) {
   const [dialog, setDialog] = useState(""),
     [item, setItem] = useState<Item>(),
     [dest, setDest] = useState(""),
     [error, setError] = useState("");
-  const tree = useMemo(() => projectTree(p?.items ?? []), [p?.items]);
+  const tree = useMemo(
+    () => projectTree(p?.items ?? [], p?.meta.order),
+    [p?.items, p?.meta.order],
+  );
+  // Put an item at `index` among its folder's rows and keep that order in the project.
+  async function reorder(group: string, id: string, index: number) {
+    if (!p) return;
+    const ids = (tree.get(group) ?? []).map((i) => i.id);
+    const next = placeAmong(ids, ids, id, index);
+    update(await saveOrder(p, folderKey(p.items, group), next));
+  }
+  const sorter = useReorder({
+    move: (group, id, index) =>
+      void reorder(group, id, index).catch((e) => showError(String(e))),
+    hold: (id) => {
+      const found = p?.items.find((i) => i.id === id);
+      if (!found) return;
+      setItem(found);
+      setDialog("actions");
+    },
+  });
   const [expanded, setExpanded] = useState(() => loadExpanded(p?.root));
   const [expandedRoot, setExpandedRoot] = useState(p?.root);
   if (expandedRoot !== p?.root) {
@@ -122,6 +131,7 @@ export function Library({
         <div
           className={"file-row " + (i.id === active ? "selected" : "")}
           style={{ paddingInlineStart: Math.min(depth, 5) * 14 }}
+          {...sorter.row(path, i.id, disk.leaf(i.path))}
           onContextMenu={(e) => {
             e.preventDefault();
             setItem(i);
@@ -148,6 +158,7 @@ export function Library({
             {i.folder && <ChevronRight className="disclosure" />}
           </button>
           <button
+            data-no-drag
             aria-label={"Actions for " + disk.leaf(i.path)}
             onClick={() => {
               setItem(i);
@@ -273,7 +284,23 @@ export function Library({
               </button>
             </div>
           </div>
-          <div className="files">{branch("", 0)}</div>
+          <div className="files">
+            {outline && (
+              <div
+                className={"file-row " + (outline.current ? "selected" : "")}
+              >
+                <button
+                  aria-current={outline.current ? "page" : undefined}
+                  onClick={outline.open}
+                >
+                  <ListOrdered />
+                  <span>Outline</span>
+                </button>
+              </div>
+            )}
+            {branch("", 0)}
+          </div>
+          {sorter.announcer}
         </>
       )}
       {dialog === "project" && (
@@ -310,6 +337,31 @@ export function Library({
       {item && dialog === "actions" && (
         <Sheet title={disk.leaf(item.path)} close={close}>
           <div className="choices">
+            {(() => {
+              const group = parent(item.path),
+                ids = (tree.get(group) ?? []).map((i) => i.id),
+                at = ids.indexOf(item.id);
+              return (
+                [
+                  ["Move up", at - 1],
+                  ["Move down", at + 1],
+                ] as const
+              )
+                .filter(([, to]) => at >= 0 && to >= 0 && to < ids.length)
+                .map(([label, to]) => (
+                  <button
+                    key={label}
+                    onClick={() => {
+                      void reorder(group, item.id, to).catch((e) =>
+                        showError(String(e)),
+                      );
+                      close();
+                    }}
+                  >
+                    {label}
+                  </button>
+                ));
+            })()}
             {["Rename", "Move", "Delete"].map((a) => (
               <button
                 key={a}

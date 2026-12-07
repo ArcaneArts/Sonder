@@ -15,11 +15,12 @@ import { Library } from "./Library";
 import { Manuscript } from "./Editor";
 import { Search, type Jump } from "./Search";
 import { Stats } from "./Stats";
+import { Outline } from "./Outline";
+import { readingOrder } from "./chapters";
 import { Settings, usePreferences } from "./Settings";
 import { Draft, observeText } from "./drafts";
 import { read } from "./files";
 import {
-  editable,
   openProject,
   relocate,
   chapterFilename,
@@ -30,7 +31,8 @@ import {
   type Project,
 } from "./projects";
 import "./style.css";
-type View = "Write" | "Files" | "Projects" | "Search" | "Stats" | "Settings";
+type View =
+  "Write" | "Outline" | "Files" | "Projects" | "Search" | "Stats" | "Settings";
 function App() {
   const surface = useScrollSurface<HTMLElement>();
   const [projects, setProjects] = useState<Project[]>([]),
@@ -83,14 +85,9 @@ function App() {
   }
   async function selectProject(p: Project) {
     const preferred = localStorage.getItem("chapter:" + p.root);
-    const manuscripts = p.items.filter(
-      (item) => !item.folder && editable(item.path),
-    );
+    const manuscripts = readingOrder(p.items, p.meta.order);
     const chapter =
-      manuscripts.find((item) => item.id === preferred) ??
-      manuscripts.sort((a, b) =>
-        a.path.localeCompare(b.path, undefined, { numeric: true }),
-      )[0];
+      manuscripts.find((item) => item.id === preferred) ?? manuscripts[0];
     if (chapter) return choose(p, chapter);
     const stamp = ++request.current;
     await current.current?.flush();
@@ -180,7 +177,8 @@ function App() {
         .map(([v, Icon]) => (
           <button
             aria-current={
-              v === view || (v === "Write" && view === "Files")
+              v === view ||
+              (v === "Write" && (view === "Files" || view === "Outline"))
                 ? "page"
                 : undefined
             }
@@ -205,6 +203,10 @@ function App() {
       update={update}
       selectProject={selectProject}
       showError={setError}
+      outline={{
+        current: view === "Outline",
+        open: () => void navigate("Outline").catch((e) => setError(String(e))),
+      }}
     />
   );
   return (
@@ -219,7 +221,7 @@ function App() {
           Sonder
         </div>
         {nav(false)}
-        {view === "Write" && project && (
+        {(view === "Write" || view === "Outline") && project && (
           <section className="project-sidebar" aria-label="Project files">
             {library}
           </section>
@@ -240,7 +242,8 @@ function App() {
           <header className="workspace-bar" data-tauri-drag-region>
             <ScrollMaterial />
             <span className="workspace-location" data-tauri-drag-region>
-              {(view === "Write" || view === "Files") && project ? (
+              {(view === "Write" || view === "Files" || view === "Outline") &&
+              project ? (
                 <>
                   <button
                     onClick={() =>
@@ -258,6 +261,12 @@ function App() {
                       <span aria-hidden>/</span>
                       <strong>{draft.item.path}</strong>
                     </>
+                  ) : view === "Outline" ? (
+                    <>
+                      <span>{project.meta.name}</span>
+                      <span aria-hidden>/</span>
+                      <strong>Outline</strong>
+                    </>
                   ) : (
                     <strong>{project.meta.name}</strong>
                   )}
@@ -266,7 +275,7 @@ function App() {
                 <strong>{view}</strong>
               )}
             </span>
-            {view === "Write" && project && (
+            {(view === "Write" || view === "Outline") && project && (
               <button
                 className="mobile-files"
                 onClick={() =>
@@ -308,6 +317,21 @@ function App() {
               <h1>{project.meta.name}</h1>
               <p>Create a chapter to start writing.</p>
             </div>
+          )}
+          {view === "Outline" && project && (
+            <Outline
+              project={project}
+              update={update}
+              choose={choose}
+              showError={setError}
+              povOptions={[
+                ...new Set(
+                  Object.values(project.meta.outline)
+                    .map((m) => m.pov)
+                    .filter((v): v is string => !!v),
+                ),
+              ]}
+            />
           )}
           {view === "Search" && (
             <Search projects={projects} current={project} choose={choose} />
