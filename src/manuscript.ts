@@ -2,14 +2,26 @@ import { getSchema } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import { MarkdownManager } from "@tiptap/markdown";
 import type { Node } from "@tiptap/pm/model";
-const extensions = [StarterKit.configure({ link: { openOnClick: false } })];
+const extensions = [
+  StarterKit.configure({
+    link: { openOnClick: false },
+    trailingNode: false,
+  }),
+];
 const markdown = new MarkdownManager({ extensions });
 const schema = getSchema(extensions);
-export function manuscriptText(source: string) {
+// The rich-text document for a chapter, when Markdown survives a round trip through it unchanged.
+export function richDocument(source: string) {
   const parsed = markdown.parse(source);
   return markdown.serialize(parsed).trim() === source.trim()
-    ? projection(schema.nodeFromJSON(parsed)).text
-    : source;
+    ? schema.nodeFromJSON(parsed)
+    : undefined;
+}
+export const serializeDocument = (doc: Node) =>
+  markdown.serialize(doc.toJSON());
+export function manuscriptText(source: string) {
+  const doc = richDocument(source);
+  return doc ? projection(doc).text : source;
 }
 export function projection(doc: Node) {
   let text = "";

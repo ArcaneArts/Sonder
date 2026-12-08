@@ -190,7 +190,11 @@ export function Manuscript({
   const editor = useEditor(
     {
       extensions: [
-        StarterKit.configure({ link: { openOnClick: false } }),
+        StarterKit.configure({
+          link: { openOnClick: false },
+          // An empty paragraph added after a closing list would change the file just by opening it.
+          trailingNode: false,
+        }),
         Markdown,
         Extension.create({
           name: "passages",

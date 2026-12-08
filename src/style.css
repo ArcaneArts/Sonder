@@ -1839,3 +1839,112 @@ blockquote {
 .book-progress .snapshot-line {
   font-size: 13.5px;
 }
+
+/* Find and replace: the fields sit under the search field; the preview is a flat list of
+   matches grouped by chapter, each with a checkbox to leave it out. */
+.filters button[aria-pressed="true"] {
+  color: var(--accent);
+}
+.replace-panel {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.replace-fields,
+.replace-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 18px;
+}
+.replace-fields .query {
+  min-width: 200px;
+}
+.replace-fields select,
+.check {
+  font-size: 14px;
+}
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+}
+.replace-summary,
+.replace-last {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  font-size: 14px;
+}
+.replace-summary {
+  margin-top: 10px;
+}
+.replace-summary span,
+.replace-last span {
+  flex: 1;
+  min-width: 180px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.replace-done {
+  margin: 4px 0;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.match-group {
+  margin-top: 16px;
+}
+.match-group h3 {
+  margin: 0 0 4px 8px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.match-group h3 small {
+  font-weight: 400;
+  color: var(--muted);
+}
+.match-group ul {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.match-row {
+  display: flex;
+  align-items: start;
+  gap: 10px;
+  padding: 8px;
+  border-radius: 8px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .match-row:hover {
+    background: var(--hover);
+  }
+}
+.match-row input {
+  flex: none;
+  margin-top: 5px;
+}
+.match-row del {
+  background: color-mix(in srgb, #ed6974 24%, transparent);
+}
+.match-row ins {
+  background: color-mix(in srgb, #38b876 24%, transparent);
+  text-decoration: none;
+}
+.match-row:has(input:not(:checked)) span {
+  color: var(--muted);
+}
+/* iOS zooms the page into a focused field whose text is under 16px. */
+@media (pointer: coarse) {
+  .filters :is(input, select),
+  .replace-panel :is(input, select) {
+    font-size: 16px;
+  }
+}

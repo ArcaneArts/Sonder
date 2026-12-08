@@ -12,10 +12,20 @@ export const snapshotSchema = z.object({
   name: z.string(),
   created: z.number(),
   automatic: z.boolean().default(false),
-  scope: z.enum(["chapter", "project"]),
+  // "chapters" holds the chapters one batch changed, such as a find and replace.
+  scope: z.enum(["chapter", "project", "chapters"]),
   chapters: z.array(
     z.object({ id: z.string(), path: z.string(), digest: z.string() }),
   ),
+  // Set on the snapshot a find and replace takes first, so the whole batch can be undone.
+  replace: z
+    .object({
+      find: z.string(),
+      with: z.string(),
+      count: z.number(),
+      undone: z.number().optional(),
+    })
+    .optional(),
 });
 export type Snapshot = z.infer<typeof snapshotSchema>;
 export const snapshotFolder = (s: Pick<Snapshot, "created" | "id">) =>
@@ -33,6 +43,13 @@ export function sameSnapshot(
   const known = new Map(s.chapters.map((c) => [c.id, c.digest]));
   return chapters.every((c) => known.get(c.id) === c.digest);
 }
+
+export const scopeLabel = (s: Pick<Snapshot, "scope" | "chapters">) =>
+  s.scope === "project"
+    ? " (whole project)"
+    : s.scope === "chapters"
+      ? " (" + s.chapters.length + " chapters)"
+      : "";
 
 export type Version = {
   value: string;
@@ -75,7 +92,7 @@ export function versions(
         label:
           (s.automatic ? "" : "Snapshot · ") +
           s.name +
-          (s.scope === "project" ? " (whole project)" : "") +
+          scopeLabel(s) +
           " · " +
           when(s.created),
         source: s.automatic
@@ -86,12 +103,14 @@ export function versions(
 }
 
 /*
- * A restore is recorded as its own kind of activity: the change in words and characters is
- * real, but goals, sprints and session stats don't count it as writing. The id comes from the
- * chapter, both texts and the backup snapshot the restore took: a retried restore finds the same
- * backup and records once, while restoring the same version again later records again.
+ * Restores and find-and-replace batches are recorded as their own kinds of activity: the
+ * change in words and characters is real, but goals, sprints and session stats don't count it
+ * as writing. The id comes from the chapter, both texts and the snapshot the batch took first:
+ * a retry finds the same snapshot and records once, while doing the same thing again later
+ * records again.
  */
-export async function restoreEvent(
+export async function batchEvent(
+  kind: "restore" | "find-replace",
   doc: string,
   backup: string,
   before: string,
@@ -99,7 +118,8 @@ export async function restoreEvent(
   time = Date.now(),
 ): Promise<Activity> {
   const id = await digest(
-    "restore:" +
+    kind +
+      ":" +
       doc +
       ":" +
       backup +
@@ -117,7 +137,7 @@ export async function restoreEvent(
     time,
     day: dayKey(date),
     week: weekKey(date),
-    kind: "restore",
+    kind,
     typed: 0,
     added: Math.max(0, diff),
     removed: Math.max(0, -diff),
@@ -129,3 +149,10 @@ export async function restoreEvent(
     active: 0,
   };
 }
+export const restoreEvent = (
+  doc: string,
+  backup: string,
+  before: string,
+  after: string,
+  time?: number,
+) => batchEvent("restore", doc, backup, before, after, time);

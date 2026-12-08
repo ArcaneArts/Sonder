@@ -1,14 +1,15 @@
 import { entries, mkdir, read, write } from "./files";
 import { digest } from "./activity";
 import {
+  batchEvent,
   restoreEvent,
   sameSnapshot,
   snapshotFolder,
   snapshotSchema,
   type Snapshot,
 } from "./snapshots";
-import { editable, parent, type Project } from "./projects";
-import { recover } from "./anchors";
+import { editable, parent, type Note, type Project } from "./projects";
+import { carryNotes } from "./replace";
 import { manuscriptText } from "./manuscript";
 import { readRevision, revisionDirectory } from "./revisions";
 import type { Draft } from "./drafts";
@@ -41,6 +42,7 @@ export async function takeSnapshot(
   chapters: { id: string; path: string; body: string }[],
   scope: Snapshot["scope"],
   automatic = false,
+  replace?: Snapshot["replace"],
 ) {
   const rows = await Promise.all(
     chapters.map(async (c) => ({ ...c, digest: await digest(c.body) })),
@@ -57,6 +59,7 @@ export async function takeSnapshot(
     automatic,
     scope,
     chapters: rows.map(({ id, path, digest }) => ({ id, path, digest })),
+    ...(replace && { replace }),
   };
   const dir = home(project.root) + "/" + snapshotFolder(snap);
   for (const c of rows) {
@@ -97,39 +100,132 @@ export async function readVersion(
   return read(home(root) + "/" + folder + "/" + row.path);
 }
 
+const batchScope = (n: number): Snapshot["scope"] =>
+  n === 1 ? "chapter" : "chapters";
+
 /*
- * Restores a chapter through the normal save path. The current text is snapshotted first so
- * the restore can be undone, the change is recorded as a restore, and notes follow their quoted
- * passage: a note whose passage is gone stays as a detached note with its excerpt, and a
- * detached note whose passage comes back is attached again.
+ * Restores chapters through the normal save path. The current text is snapshotted first so
+ * the restore can be undone, the change is recorded as a restore, and notes move with their
+ * passage (see carryNotes).
  */
-export async function restoreChapter(
-  draft: Draft,
-  text: string,
+export async function restoreChapters(
+  targets: { draft: Draft; text: string }[],
   source: string,
+  name = "Before restoring " + source,
 ) {
-  await draft.flush();
-  const before = draft.body;
-  if (before === text) return undefined;
+  for (const t of targets) await t.draft.flush();
+  const changed = targets.filter((t) => t.draft.body !== t.text);
+  if (!changed.length) return undefined;
   const backup = await takeSnapshot(
-    draft.project,
-    "Before restoring " + source,
-    [{ id: draft.item.id, path: draft.item.path, body: before }],
-    "chapter",
+    changed[0].draft.project,
+    name,
+    changed.map(({ draft }) => ({
+      id: draft.item.id,
+      path: draft.item.path,
+      body: draft.body,
+    })),
+    batchScope(changed.length),
     true,
   );
-  const plainBefore = manuscriptText(before),
-    plainAfter = manuscriptText(text);
-  const notes = draft.notes.map((n) =>
-    n.quote ? recover({ ...n, detached: false }, plainAfter) : n,
-  );
-  const event = await restoreEvent(
-    draft.item.id,
-    backup.id,
-    plainBefore,
-    plainAfter,
-  );
-  draft.edit(text, notes, event);
-  await draft.flush();
+  for (const { draft, text } of changed) {
+    const plainBefore = manuscriptText(draft.body),
+      plainAfter = manuscriptText(text);
+    const notes = carryNotes(draft.notes, plainBefore, plainAfter);
+    const event = await restoreEvent(
+      draft.item.id,
+      backup.id,
+      plainBefore,
+      plainAfter,
+    );
+    draft.edit(text, notes, event);
+    await draft.flush();
+  }
   return backup;
+}
+export const restoreChapter = (draft: Draft, text: string, source: string) =>
+  restoreChapters([{ draft, text }], source);
+
+export type Replaced = {
+  body: string;
+  notes: Note[];
+  before: string;
+  after: string;
+  count: number;
+};
+/*
+ * Saves a find and replace. The chapters it changes are snapshotted first, marked with what was
+ * replaced, so the whole batch can be undone; each chapter then saves through its draft, which
+ * keeps an outside edit instead of overwriting it, and records the change as a replacement.
+ */
+export async function replaceAcross(
+  targets: { draft: Draft; result: Replaced }[],
+  find: string,
+  replacement: string,
+) {
+  const changed = targets.filter((t) => t.result.count);
+  if (!changed.length) return undefined;
+  const backup = await takeSnapshot(
+    changed[0].draft.project,
+    "Before replacing “" + find + "” with “" + replacement + "”",
+    changed.map(({ draft }) => ({
+      id: draft.item.id,
+      path: draft.item.path,
+      body: draft.body,
+    })),
+    batchScope(changed.length),
+    true,
+    {
+      find,
+      with: replacement,
+      count: changed.reduce((n, t) => n + t.result.count, 0),
+    },
+  );
+  for (const { draft, result } of changed) {
+    const event = await batchEvent(
+      "find-replace",
+      draft.item.id,
+      backup.id,
+      result.before,
+      result.after,
+    );
+    draft.edit(result.body, result.notes, event);
+    await draft.flush();
+  }
+  return backup;
+}
+
+// Puts back every chapter a find and replace changed, then marks the batch as undone.
+export async function undoReplace(
+  root: string,
+  snap: Snapshot,
+  draftFor: (id: string) => Promise<Draft | undefined>,
+) {
+  const targets: { draft: Draft; text: string }[] = [];
+  let missing = 0;
+  for (const c of snap.chapters) {
+    const draft = await draftFor(c.id);
+    if (!draft) {
+      missing++;
+      continue;
+    }
+    targets.push({
+      draft,
+      text: await read(home(root) + "/" + snapshotFolder(snap) + "/" + c.path),
+    });
+  }
+  await restoreChapters(
+    targets,
+    "the text before replacing “" + snap.replace?.find + "”",
+    "Before undoing the replacement of “" + snap.replace?.find + "”",
+  );
+  if (snap.replace)
+    await write(
+      home(root) + "/" + snapshotFolder(snap) + "/snapshot.json",
+      JSON.stringify(
+        { ...snap, replace: { ...snap.replace, undone: Date.now() } },
+        null,
+        2,
+      ),
+    );
+  return { restored: targets.length, missing };
 }

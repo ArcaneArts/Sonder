@@ -1092,6 +1092,89 @@
       await emit("passed");
       return;
     }
+    if (window.journeyPhase.startsWith("replace")) {
+      const reopen = window.journeyPhase === "replace-reopen";
+      const panel = () => document.querySelector(".replace-panel");
+      const summary = () =>
+        panel()?.querySelector(".replace-summary")?.textContent ?? "";
+      await click("Novel");
+      await wait(
+        () => editor()?.textContent.startsWith("The "),
+        "Storm opens first",
+      );
+      await click("Search");
+      await input("input[type=search]", "harbour");
+      if (!panel()) await click("Replace");
+      await wait(panel, "replace fields");
+      if (!reopen) {
+        await input('input[aria-label="Replace with"]', "port");
+        const whole = Array.from(panel().querySelectorAll("label.check"))
+          .find((l) => l.textContent.includes("Whole words"))
+          .querySelector("input");
+        if (!whole.checked) whole.click();
+        // "harbour" twice in Storm and "Harbour" in Arrival; "harbourside" isn't a whole word.
+        await wait(
+          () => summary().startsWith("3 matches in 2 chapters"),
+          "preview",
+        );
+        await shot("replace-preview-light", "light");
+        Array.from(panel().querySelectorAll(".match-row"))
+          .find((r) => r.textContent.includes("anna at the"))
+          .querySelector("input")
+          .click();
+        await wait(() => summary().includes("2 chosen"), "left one out");
+        await click("Replace 2", panel());
+        await wait(
+          () => sheet()?.textContent.includes("Replace 2 matches?"),
+          "confirm",
+        );
+        await shot("replace-confirm-dark", "dark");
+        await click("Replace", sheet());
+        await wait(
+          () =>
+            !sheet() &&
+            panel().querySelector(".replace-done")?.textContent ===
+              "Replaced 2 matches in 1 chapter.",
+          "replaced",
+        );
+        await wait(
+          () =>
+            panel()
+              .querySelector(".replace-last")
+              ?.textContent.startsWith(
+                "Last replacement: “harbour” → “port”, 2 matches,",
+              ),
+          "undo offered",
+        );
+        await wait(
+          () => summary().startsWith("1 match in 1 chapter"),
+          "the match left out is still there",
+        );
+        await shot("replace-done-light", "light");
+        await click("Write");
+        await wait(
+          () => editor()?.textContent.startsWith("The port lights came on by"),
+          "the open chapter shows the replacement",
+        );
+      } else {
+        await wait(
+          () => panel().querySelector(".replace-last"),
+          "undo after relaunch",
+        );
+        await shot("replace-undo-phone-dark", "dark");
+        await click("Undo", panel());
+        await wait(
+          () =>
+            panel().querySelector(".replace-done")?.textContent ===
+            "Put back 1 chapter as it was before replacing “harbour”.",
+          "undone",
+        );
+        await wait(() => !panel().querySelector(".replace-last"), "undo used");
+      }
+      await delay(1000);
+      await emit("passed");
+      return;
+    }
     if (window.journeyPhase.startsWith("export")) {
       const reopen = window.journeyPhase === "export-reopen";
       if (!reopen)

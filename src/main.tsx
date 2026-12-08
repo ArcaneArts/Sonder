@@ -78,6 +78,29 @@ function App() {
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
+  // The open chapter's live draft, or a fresh one read from disk for any other chapter.
+  async function draftFor(p: Project, id: string) {
+    const open = current.current;
+    if (open && open.project.root === p.root && open.item.id === id)
+      return open;
+    const item = p.items.find((i) => i.id === id);
+    if (!item) return undefined;
+    const [body, list] = await Promise.all([
+      read(p.root + "/" + item.path),
+      notes(p, item.id),
+    ]);
+    return new Draft(
+      p,
+      item,
+      body,
+      list,
+      () => {},
+      (project, message) => {
+        update(project);
+        setError(message);
+      },
+    );
+  }
   async function choose(p: Project, chosen: Item, j?: Jump) {
     const stamp = ++request.current;
     await current.current?.flush();
@@ -393,7 +416,17 @@ function App() {
             />
           )}
           {view === "Search" && (
-            <Search projects={projects} current={project} choose={choose} />
+            <Search
+              projects={projects}
+              current={project}
+              chapter={
+                draft && draft.project.root === project?.root
+                  ? draft.item
+                  : undefined
+              }
+              choose={choose}
+              draftFor={draftFor}
+            />
           )}
           {view === "Settings" && <Settings prefs={prefs} />}
           {view === "Stats" && (

@@ -36,8 +36,8 @@ export function dailyValues(rows: Row[], metric: Metric, imports = false) {
   const values = new Map<string, number>();
   for (const r of rows) {
     if (r.kind === "import" && !imports) continue;
-    // Restoring an earlier version moves text around; it isn't that day's writing.
-    if (r.kind === "restore") continue;
+    // Restoring an earlier version or replacing across chapters isn't that day's writing.
+    if (r.kind === "restore" || r.kind === "find-replace") continue;
     values.set(
       r.day,
       (values.get(r.day) ?? 0) + (metric === "net" ? r.net : r.typedWords),

@@ -1,5 +1,7 @@
 import { useState, useEffect, useRef } from "react";
-import { Search as Glass } from "lucide-react";
+import { Search as Glass, Replace as ReplaceIcon } from "lucide-react";
+import { ReplacePanel } from "./ReplaceView";
+import type { Draft } from "./drafts";
 import { manuscriptText } from "./manuscript";
 import { read } from "./files";
 import { editable, notes, type Project, type Item } from "./projects";
@@ -13,11 +15,16 @@ type Row = [string, string, string, string, string, number];
 export function Search({
   projects,
   current,
+  chapter,
   choose,
+  draftFor,
 }: {
   projects: Project[];
   current?: Project;
+  // The chapter open in the current project, if any.
+  chapter?: Item;
   choose: (p: Project, i: Item, j: Jump) => Promise<void>;
+  draftFor: (p: Project, id: string) => Promise<Draft | undefined>;
 }) {
   const [term, setTerm] = useState(
       () => sessionStorage.getItem("last-search") || "",
@@ -25,7 +32,11 @@ export function Search({
     [scope, setScope] = useState(""),
     [rows, setRows] = useState<Row[]>([]),
     [error, setError] = useState(""),
-    [ready, setReady] = useState(false);
+    [ready, setReady] = useState(false),
+    [replacing, setReplacing] = useState(
+      () => !!current && sessionStorage.getItem("replace-open") === "on",
+    ),
+    [indexed, setIndexed] = useState(0);
   const worker = useRef<Worker | null>(null),
     sequence = useRef(0);
   useEffect(() => {
@@ -67,7 +78,7 @@ export function Search({
       w.terminate();
       setReady(false);
     };
-  }, [projects]);
+  }, [projects, indexed]);
   useEffect(() => {
     sequence.current++;
     if (!term.trim()) {
@@ -100,48 +111,74 @@ export function Search({
             }}
           />
         </label>
-        <select
-          aria-label="Search scope"
-          value={scope}
-          onChange={(e) => setScope(e.target.value)}
-        >
-          <option value="">All projects</option>
-          {current && <option value={current.root}>This project</option>}
-        </select>
+        {!replacing && (
+          <select
+            aria-label="Search scope"
+            value={scope}
+            onChange={(e) => setScope(e.target.value)}
+          >
+            <option value="">All projects</option>
+            {current && <option value={current.root}>This project</option>}
+          </select>
+        )}
+        {current && (
+          <button
+            aria-pressed={replacing}
+            onClick={() => {
+              sessionStorage.setItem("replace-open", replacing ? "off" : "on");
+              setReplacing(!replacing);
+            }}
+          >
+            <ReplaceIcon />
+            Replace
+          </button>
+        )}
       </div>
+      {replacing && current && (
+        <ReplacePanel
+          key={current.root}
+          project={current}
+          chapter={chapter}
+          term={term}
+          draftFor={(id) => draftFor(current, id)}
+          changed={() => setIndexed((n) => n + 1)}
+        />
+      )}
       {error && <p role="alert">{error}</p>}
-      {term && (
+      {term && !replacing && (
         <small>
           {ready
             ? (rows.length === 250 ? "First 250" : rows.length) + " results"
             : "Indexing manuscripts…"}
         </small>
       )}
-      <div className="results">
-        {rows.map(([root, id, path, passage, note, pos], n) => {
-          const p = projects.find((x) => x.root === root),
-            i = p?.items.find((x) => x.id === id);
-          if (!p || !i) return null;
-          return (
-            <button
-              key={n}
-              onClick={() =>
-                void choose(p, i, {
-                  text: term.trim(),
-                  note: note || undefined,
-                  occurrence: Math.max(0, pos),
-                  nonce: Date.now(),
-                }).catch((e) => setError(String(e)))
-              }
-            >
-              <small>
-                {p.meta.name} / {path}
-              </small>
-              <span>{passage}</span>
-            </button>
-          );
-        })}
-      </div>
+      {!replacing && (
+        <div className="results">
+          {rows.map(([root, id, path, passage, note, pos], n) => {
+            const p = projects.find((x) => x.root === root),
+              i = p?.items.find((x) => x.id === id);
+            if (!p || !i) return null;
+            return (
+              <button
+                key={n}
+                onClick={() =>
+                  void choose(p, i, {
+                    text: term.trim(),
+                    note: note || undefined,
+                    occurrence: Math.max(0, pos),
+                    nonce: Date.now(),
+                  }).catch((e) => setError(String(e)))
+                }
+              >
+                <small>
+                  {p.meta.name} / {path}
+                </small>
+                <span>{passage}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

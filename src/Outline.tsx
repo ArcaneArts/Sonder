@@ -169,7 +169,11 @@ export function Outline({
                   dateStyle: "medium",
                   timeStyle: "short",
                 }) +
-                (latest.scope === "chapter" ? " (one chapter)" : "")
+                (latest.scope === "chapter"
+                  ? " (one chapter)"
+                  : latest.scope === "chapters"
+                    ? " (" + latest.chapters.length + " chapters)"
+                    : "")
               : "No snapshots yet. A snapshot keeps a copy of every chapter to compare with or restore later."}
           </p>
         )}

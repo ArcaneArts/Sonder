@@ -457,6 +457,133 @@ try {
   const restores = events.filter((e) => e.kind === "restore");
   assert.deepEqual(restores.map((e) => e.net).sort(), [-3, 3]);
   assert.ok(restores.every((e) => e.typed === 0 && e.typedWords === 0));
+  // Find and replace across a project, then undo the batch after a relaunch.
+  const replaceLibrary = join(sandbox, "replace");
+  const replaceProject = join(replaceLibrary, "Novel");
+  await mkdir(join(replaceProject, ".sonder/notes"), { recursive: true });
+  const stormId = "00000000-0000-4000-8000-0000000000b1";
+  const arrivalId = "00000000-0000-4000-8000-0000000000b2";
+  await writeFile(
+    join(replaceProject, ".sonder/project.json"),
+    JSON.stringify({
+      version: 1,
+      id: "00000000-0000-4000-8000-0000000000b0",
+      name: "Novel",
+      files: { "Storm.md": stormId, "Arrival.md": arrivalId },
+      order: { "": [stormId, arrivalId] },
+    }),
+  );
+  const storm =
+    "The **harbour** lights came on by the harbourside.\n\n- rope\n- harbour wall\n";
+  const arrival = "Ann met anna at the Harbour.\n";
+  await writeFile(join(replaceProject, "Storm.md"), storm);
+  await writeFile(join(replaceProject, "Arrival.md"), arrival);
+  const stormNotes = join(replaceProject, ".sonder/notes", stormId + ".json");
+  await writeFile(
+    stormNotes,
+    JSON.stringify([
+      {
+        id: "note-r",
+        from: 4,
+        to: 18,
+        quote: "harbour lights",
+        before: "The ",
+        after: " came on by the harbo",
+        text: "Keep the lights",
+        tag: "",
+        detached: false,
+      },
+    ]),
+  );
+  const replaceManifests = async () => {
+    const dir = join(replaceProject, ".sonder/snapshots");
+    return Promise.all(
+      (await readdir(dir)).map(async (f) => ({
+        folder: f,
+        ...JSON.parse(await readFile(join(dir, f, "snapshot.json"), "utf8")),
+      })),
+    );
+  };
+  const replaceEvents = async () =>
+    (
+      await Promise.all(
+        (await readdir(join(replaceProject, ".sonder/activity"))).map(
+          async (f) =>
+            JSON.parse(
+              await readFile(
+                join(replaceProject, ".sonder/activity", f),
+                "utf8",
+              ),
+            ),
+        ),
+      )
+    ).flat();
+  run(replaceLibrary, "replace");
+  assert.equal(
+    await readFile(join(replaceProject, "Storm.md"), "utf8"),
+    "The **port** lights came on by the harbourside.\n\n- rope\n- port wall\n",
+    "formatting and the rest of the file are kept",
+  );
+  assert.equal(
+    await readFile(join(replaceProject, "Arrival.md"), "utf8"),
+    arrival,
+    "the match left out is unchanged",
+  );
+  let [lights] = JSON.parse(await readFile(stormNotes, "utf8"));
+  assert.equal(lights.quote, "port lights");
+  assert.equal(lights.detached, false);
+  let replaceSnaps = await replaceManifests();
+  assert.equal(replaceSnaps.length, 1);
+  assert.deepEqual(replaceSnaps[0].replace, {
+    find: "harbour",
+    with: "port",
+    count: 2,
+  });
+  assert.equal(replaceSnaps[0].scope, "chapter");
+  assert.equal(
+    await readFile(
+      join(
+        replaceProject,
+        ".sonder/snapshots",
+        replaceSnaps[0].folder,
+        "Storm.md",
+      ),
+      "utf8",
+    ),
+    storm,
+  );
+  assert.deepEqual(
+    [...new Set((await replaceEvents()).map((e) => e.kind))].sort(),
+    ["find-replace", "import"],
+    "opening a chapter that ends in a list records no typing",
+  );
+  let replaceKinds = (await replaceEvents()).filter(
+    (e) => e.kind === "find-replace",
+  );
+  assert.equal(replaceKinds.length, 1);
+  assert.equal(replaceKinds[0].net, 0);
+  assert.equal(replaceKinds[0].typed + replaceKinds[0].typedWords, 0);
+  run(replaceLibrary, "replace-reopen", 390);
+  assert.equal(
+    await readFile(join(replaceProject, "Storm.md"), "utf8"),
+    storm,
+    "undo puts the whole batch back",
+  );
+  [lights] = JSON.parse(await readFile(stormNotes, "utf8"));
+  assert.equal(lights.quote, "harbour lights", "the note follows the undo");
+  assert.equal(lights.detached, false);
+  replaceSnaps = await replaceManifests();
+  assert.equal(replaceSnaps.length, 2);
+  assert.ok(replaceSnaps.find((m) => m.replace).replace.undone > 0);
+  assert.ok(
+    replaceSnaps.some(
+      (m) =>
+        m.automatic && m.name === "Before undoing the replacement of “harbour”",
+    ),
+  );
+  replaceKinds = await replaceEvents();
+  assert.equal(replaceKinds.filter((e) => e.kind === "find-replace").length, 1);
+  assert.equal(replaceKinds.filter((e) => e.kind === "restore").length, 1);
   const materialLibrary = join(sandbox, "material");
   await mkdir(materialLibrary);
   run(materialLibrary, "material", 390);

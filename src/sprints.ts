@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { notWritten } from "./activity.ts";
 
 /*
  * A sprint is a planned length of running time split into segments by pauses. Times are wall-clock
@@ -90,8 +91,7 @@ export function summarize(
   const n = { net: 0, typed: 0, typedWords: 0, active: 0 };
   const seen = new Set<string>();
   for (const r of rows) {
-    if (r.kind === "import" || r.kind === "external" || r.kind === "restore")
-      continue;
+    if (r.kind && notWritten(r.kind)) continue;
     if (r.id && seen.has(r.id)) continue;
     if (!windows.some(([a, b]) => r.time >= a && r.time <= b)) continue;
     if (r.id) seen.add(r.id);
