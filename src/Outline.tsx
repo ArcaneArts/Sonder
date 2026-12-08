@@ -29,6 +29,7 @@ import {
   type Item,
   type Project,
 } from "./projects";
+import { when } from "./ideas";
 
 const number = (n: number) => Intl.NumberFormat().format(n);
 // Ideas stay neutral; the three working states use the validated chart hues.
@@ -279,6 +280,10 @@ export function Outline({
                               ))}
                             {pov && length && " · "}
                             {length}
+                            {meta.captured &&
+                              (pov || length ? " · " : "") +
+                                "From an idea written " +
+                                when(meta.captured)}
                           </>
                         );
                       })()}
@@ -381,6 +386,7 @@ function ChapterDetails({
             status: (status || undefined) as Status | undefined,
             pov: character?.name ?? name,
             povId: character?.id,
+            captured: meta.captured,
           })
             .then(close)
             .catch((err) => setError(String(err)));

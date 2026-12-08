@@ -1175,6 +1175,178 @@
       await emit("passed");
       return;
     }
+    if (window.journeyPhase.startsWith("ideas")) {
+      const reopen = window.journeyPhase === "ideas-reopen";
+      const view = () => document.querySelector(".view.ideas");
+      const rows = () =>
+        Array.from(view()?.querySelectorAll(".idea-row") ?? []).map(
+          (r) => r.querySelector(".idea-text").textContent,
+        );
+      const notice = () =>
+        view()?.querySelector(".idea-notice")?.textContent ?? "";
+      const pick = (e, value) => {
+        Object.getOwnPropertyDescriptor(
+          HTMLSelectElement.prototype,
+          "value",
+        ).set.call(e, value);
+        e.dispatchEvent(new Event("change", { bubbles: true }));
+      };
+      const capture = async (idea, tags, shortcut) => {
+        await input("textarea[aria-label=Idea]", idea);
+        await input("input[aria-label=Tags]", tags);
+        if (shortcut)
+          document
+            .querySelector("textarea[aria-label=Idea]")
+            .dispatchEvent(
+              new KeyboardEvent("keydown", {
+                key: "Enter",
+                metaKey: true,
+                bubbles: true,
+              }),
+            );
+        else await click("Save idea");
+        await wait(() => rows().includes(idea), "saved " + idea);
+      };
+      const openIdea = async (idea) => {
+        Array.from(view().querySelectorAll(".idea-row"))
+          .find((r) => r.textContent.includes(idea))
+          .click();
+        await wait(() => sheet()?.textContent.includes(idea), "idea sheet");
+      };
+      // Files the open idea, choosing where it goes, and waits for the inbox to say where it went.
+      const file = async (kind, done, choose) => {
+        await click("File in a project", sheet());
+        await wait(() => sheet()?.querySelector(".idea-file"), "file form");
+        sheet().querySelector(`input[type=radio][value=${kind}]`).click();
+        await delay(150);
+        if (choose) await choose();
+        await click("File idea", sheet());
+        await wait(() => !sheet() && notice().includes(done), done);
+      };
+      await click("Ideas");
+      await wait(view, "idea inbox");
+      if (!reopen) {
+        if (rows().length) throw Error("inbox should start empty");
+        await capture(
+          "The lighthouse keeper never learned to swim.",
+          "harbour, Ann",
+        );
+        await capture("Gulls follow the ferry out.", "");
+        await capture("Ann keeps a ledger of storms.", "#Ann", true);
+        await capture("A bell rings under the water.", "harbour");
+        await capture("Rain on the slate roofs.", "weather");
+        if (rows()[0] !== "Rain on the slate roofs.")
+          throw Error("newest first: " + rows());
+        await click("#harbour");
+        await wait(() => rows().length === 2, "tag filter");
+        await shot("ideas-filter-light", "light");
+        await click("All");
+        await wait(() => rows().length === 5, "all ideas");
+        await shot("ideas-inbox-light", "light");
+        await shot("ideas-inbox-dark", "dark");
+        // The existing search finds ideas and opens them in the inbox.
+        await click("Search");
+        await input("input[type=search]", "lighthouse");
+        const result = await wait(
+          () =>
+            Array.from(document.querySelectorAll(".results button")).find(
+              (b) => b.querySelector("small")?.textContent.startsWith("Ideas / "),
+            ),
+          "idea search result",
+        );
+        result.click();
+        await wait(
+          () => sheet()?.textContent.includes("The lighthouse keeper"),
+          "idea opened from search",
+        );
+        await shot("ideas-sheet-dark", "dark");
+        await click("File in a project", sheet());
+        await wait(() => sheet()?.querySelector(".idea-file"), "file form");
+        await shot("ideas-file-dark", "dark");
+        await shot("ideas-file-light", "light");
+        await click("Back", sheet());
+        await file(
+          "chapter",
+          "Filed in Novel as the chapter “The lighthouse keeper never learned to swim”.",
+        );
+        await openIdea("Gulls follow the ferry out.");
+        await file("note", "Filed in Novel as the note “Gulls”.", () =>
+          input("[role=dialog] input[required]", "Gulls"),
+        );
+        await openIdea("Ann keeps a ledger of storms.");
+        await file(
+          "entity",
+          "Added to Ann in the story bible of Novel.",
+          async () => {
+            await wait(
+              () =>
+                Array.from(sheet().querySelectorAll("select option")).some(
+                  (o) => o.textContent === "Ann",
+                ),
+              "entries listed",
+            );
+          },
+        );
+        await openIdea("A bell rings under the water.");
+        await file("append", "Added to the end of “Storm” in Novel.", () => {
+          const chapter = sheet().querySelectorAll("select")[1];
+          const storm = Array.from(chapter.options).find(
+            (o) => o.textContent === "Storm",
+          ).value;
+          pick(chapter, storm);
+        });
+        if (rows().join() !== "Rain on the slate roofs.")
+          throw Error("filed ideas leave the inbox: " + rows());
+        await shot("ideas-filed-light", "light");
+        await click("Open");
+        await wait(
+          () =>
+            editor()?.textContent.includes("A bell rings under the water."),
+          "idea at the end of Storm",
+        );
+        await click("Passage notes");
+        await wait(
+          () =>
+            document.body.innerText.includes(
+              "From an idea written",
+            ) && document.body.innerText.includes("#idea"),
+          "margin note with the idea's time",
+        );
+        await shot("ideas-note-light", "light");
+        if (sheet()) await click("Close", sheet());
+      } else {
+        await wait(() => rows().length === 1, "unfiled idea kept");
+        if (rows()[0] !== "Rain on the slate roofs.")
+          throw Error("kept idea: " + rows());
+        await shot("ideas-phone-light", "light");
+        await shot("ideas-phone-dark", "dark");
+        await openIdea("Rain on the slate roofs.");
+        await shot("ideas-sheet-phone-dark", "dark");
+        await click("File in a project", sheet());
+        await wait(() => sheet()?.querySelector(".idea-file"), "file form");
+        await shot("ideas-file-phone-light", "light");
+        await click("Back", sheet());
+        await click("Delete", sheet());
+        await wait(() => !sheet() && notice().includes("Idea deleted."), "deleted");
+        if (rows().length) throw Error("deleted idea still listed");
+        await click("Undo");
+        await wait(() => rows().length === 1, "undo delete");
+        // The chapter made from an idea shows when the idea was written.
+        await click("Projects");
+        await click("Novel");
+        await wait(editor, "project open");
+        if (innerWidth < 640) await click("Files");
+        await click("Outline");
+        await wait(
+          () =>
+            document.body.textContent.includes("From an idea written"),
+          "outline shows the idea's time",
+        );
+      }
+      await delay(500);
+      await emit("passed");
+      return;
+    }
     if (window.journeyPhase.startsWith("prose")) {
       const reopen = window.journeyPhase === "prose-reopen";
       if (!reopen) localStorage.removeItem("prose.project");

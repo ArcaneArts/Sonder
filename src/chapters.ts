@@ -9,6 +9,8 @@ export const chapterMetaSchema = z.object({
   pov: z.string().optional(),
   // The story bible entry for the point-of-view character, when there is one; `pov` keeps its name.
   povId: z.string().optional(),
+  // When the chapter began as an idea in the inbox, the moment that idea was written.
+  captured: z.string().optional(),
 });
 export type ChapterMeta = z.infer<typeof chapterMetaSchema>;
 export const orderSchema = z.record(z.string(), z.array(z.string()));
@@ -20,6 +22,10 @@ export const editable = (path: string) => /\.(md|markdown|txt)$/i.test(path);
 export const bibleFolder = "Story bible";
 export const inBible = (path: string) =>
   path === bibleFolder || path.startsWith(bibleFolder + "/");
+// Notes, including ideas filed as notes, sit beside the book in their own folder.
+export const notesFolder = "Notes";
+export const inNotes = (path: string) =>
+  path === notesFolder || path.startsWith(notesFolder + "/");
 export const parentOf = (path: string) =>
   path.split("/").slice(0, -1).join("/");
 
@@ -62,7 +68,7 @@ export function readingOrder<T extends Row>(
   items: T[],
   order: Order = {},
   include: (item: T) => boolean = (i) =>
-    !i.folder && editable(i.path) && !inBible(i.path),
+    !i.folder && editable(i.path) && !inBible(i.path) && !inNotes(i.path),
 ) {
   const children = tree(items, order);
   const result: T[] = [];

@@ -5,6 +5,10 @@ import type { Draft } from "./drafts";
 import { manuscriptText } from "./manuscript";
 import { read } from "./files";
 import { editable, notes, type Project, type Item } from "./projects";
+import { loadIdeas } from "./ideaStore";
+import { when } from "./ideas";
+// Ideas in the inbox are indexed under this root, so a project scope leaves them out.
+const ideaRoot = "idea:";
 export type Jump = {
   text: string;
   occurrence?: number;
@@ -18,6 +22,7 @@ export function Search({
   chapter,
   choose,
   draftFor,
+  openIdea,
 }: {
   projects: Project[];
   current?: Project;
@@ -25,6 +30,7 @@ export function Search({
   chapter?: Item;
   choose: (p: Project, i: Item, j: Jump) => Promise<void>;
   draftFor: (p: Project, id: string) => Promise<Draft | undefined>;
+  openIdea: (id: string) => void;
 }) {
   const [term, setTerm] = useState(
       () => sessionStorage.getItem("last-search") || "",
@@ -68,6 +74,13 @@ export function Search({
             data.push([...base, [n.tag, n.text, n.quote].join(" · "), n.id, 0]);
         }
       }
+      for (const idea of await loadIdeas()) {
+        const base = [ideaRoot, idea.id, when(idea.at)] as const;
+        if (idea.tags.length)
+          data.push([...base, idea.tags.map((t) => "#" + t).join(" "), "", 0]);
+        for (const line of idea.text.split("\n"))
+          if (line.trim()) data.push([...base, line, "", 0]);
+      }
       if (live) {
         w.postMessage({ kind: "replace", rows: data });
         setReady(true);
@@ -101,8 +114,8 @@ export function Search({
           <Glass />
           <input
             type="search"
-            aria-label="Search manuscripts and notes"
-            placeholder="Search manuscripts and notes"
+            aria-label="Search manuscripts, notes and ideas"
+            placeholder="Search manuscripts, notes and ideas"
             autoFocus
             value={term}
             onChange={(e) => {
@@ -155,6 +168,13 @@ export function Search({
       {!replacing && (
         <div className="results">
           {rows.map(([root, id, path, passage, note, pos], n) => {
+            if (root === ideaRoot)
+              return (
+                <button key={n} onClick={() => openIdea(id)}>
+                  <small>Ideas / {path}</small>
+                  <span>{passage}</span>
+                </button>
+              );
             const p = projects.find((x) => x.root === root),
               i = p?.items.find((x) => x.id === id);
             if (!p || !i) return null;

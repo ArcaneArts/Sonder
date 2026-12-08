@@ -5,6 +5,7 @@ import {
   ChartNoAxesColumnIncreasing,
   Feather,
   FolderOpen,
+  Lightbulb,
   Settings as SettingsIcon,
   Search as Glass,
   X,
@@ -26,6 +27,7 @@ import {
 import { useFocusMode } from "./FocusMode";
 import { ExportSheet } from "./ExportView";
 import { BibleView, EntitySheet, useBible } from "./BibleView";
+import { IdeasView } from "./IdeasView";
 import { readingOrder } from "./chapters";
 import { Settings, usePreferences } from "./Settings";
 import { Draft, observeText } from "./drafts";
@@ -48,6 +50,7 @@ type View =
   | "Bible"
   | "Files"
   | "Projects"
+  | "Ideas"
   | "Search"
   | "Stats"
   | "Settings";
@@ -86,6 +89,8 @@ function App() {
   // The story bible entry shown in a sheet; no id means a new entry.
   const [entitySheet, setEntitySheet] = useState<{ id?: string }>();
   const openEntity = (id: string) => setEntitySheet({ id });
+  // An idea to open in the inbox, from a search result.
+  const [ideaFocus, setIdeaFocus] = useState<{ id: string; nonce: number }>();
   const theme = prefs.theme.value;
   const current = useRef<Draft | undefined>(undefined),
     request = useRef(0);
@@ -233,6 +238,7 @@ function App() {
         [
           ["Projects", FolderOpen],
           ["Write", BookOpen],
+          ["Ideas", Lightbulb],
           ["Search", Glass],
           ["Stats", ChartNoAxesColumnIncreasing],
           ["Settings", SettingsIcon],
@@ -465,6 +471,33 @@ function App() {
               }
               choose={choose}
               draftFor={draftFor}
+              openIdea={(id) => {
+                setIdeaFocus({ id, nonce: Date.now() });
+                void navigate("Ideas").catch((e) => setError(String(e)));
+              }}
+            />
+          )}
+          {view === "Ideas" && (
+            <IdeasView
+              projects={projects}
+              focus={ideaFocus}
+              draftFor={draftFor}
+              filed={(p) => {
+                // Filing into another project leaves the open project as it is.
+                if (p.root === project?.root) {
+                  update(p);
+                  bible.reload();
+                } else
+                  setProjects((prev) =>
+                    prev.map((x) => (x.root === p.root ? p : x)),
+                  );
+                // An idea added to the open chapter shows once the editor starts from the new text.
+                if (current.current?.project.root === p.root)
+                  setRestores((n) => n + 1);
+              }}
+              open={(p, item) =>
+                void choose(p, item).catch((e) => setError(String(e)))
+              }
             />
           )}
           {view === "Settings" && <Settings prefs={prefs} />}

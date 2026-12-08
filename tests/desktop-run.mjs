@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 import assert from "node:assert/strict";
 import { WritingSession } from "../src/activity.ts";
+import { parseInbox } from "../src/ideas.ts";
 import { strFromU8, unzipSync } from "fflate";
 import { PDFDocument } from "pdf-lib";
 const sandbox = await mkdtemp(join(tmpdir(), "sonder-journey-"));
@@ -729,6 +730,96 @@ try {
     await readFile(join(proseProject, "Arrival.md"), "utf8"),
     proseArrival,
     "prose statistics never change the manuscript",
+  );
+  // Idea inbox: captured into Ideas.md at the top of the library, then filed four ways.
+  const ideasLibrary = join(sandbox, "ideas");
+  const ideasProject = join(ideasLibrary, "Novel");
+  await mkdir(join(ideasProject, ".sonder"), { recursive: true });
+  await mkdir(join(ideasProject, "Story bible"));
+  await writeFile(join(ideasProject, "Storm.md"), "It rained all night.");
+  await writeFile(join(ideasProject, "Arrival.md"), "The ferry came in.");
+  await writeFile(
+    join(ideasProject, "Story bible", "Ann.md"),
+    "---\nid: ent-ann\ntype: Character\nname: Ann\n---\n\nTall, grey eyes.\n",
+  );
+  const ideaIds = [
+    "00000000-0000-4000-8000-0000000000e1",
+    "00000000-0000-4000-8000-0000000000e2",
+  ];
+  await writeFile(
+    join(ideasProject, ".sonder/project.json"),
+    JSON.stringify({
+      version: 1,
+      id: "00000000-0000-4000-8000-0000000000e0",
+      name: "Novel",
+      files: { "Storm.md": ideaIds[0], "Arrival.md": ideaIds[1] },
+      order: { "": ideaIds },
+    }),
+  );
+  const started = Date.now();
+  run(ideasLibrary, "ideas");
+  const inboxAfter = await readFile(join(ideasLibrary, "Ideas.md"), "utf8");
+  const kept = parseInbox(inboxAfter).ideas;
+  assert.equal(kept.length, 1, "filed ideas leave Ideas.md");
+  assert.deepEqual(
+    { text: kept[0].text, tags: kept[0].tags },
+    { text: "Rain on the slate roofs.", tags: ["weather"] },
+  );
+  assert.ok(inboxAfter.startsWith("# Ideas\n\n## "));
+  assert.ok(inboxAfter.includes("<!-- sonder:idea " + kept[0].id + " "));
+  const recent = (iso) => {
+    const t = Date.parse(iso);
+    return t >= started - 1000 && t <= Date.now();
+  };
+  assert.ok(recent(kept[0].at), "idea keeps the time it was written");
+  // A new chapter, marked Idea in the outline with the time the idea was written.
+  const lighthouse = "The lighthouse keeper never learned to swim.md";
+  assert.equal(
+    await readFile(join(ideasProject, lighthouse), "utf8"),
+    "The lighthouse keeper never learned to swim.\n",
+  );
+  const ideasMeta = JSON.parse(
+    await readFile(join(ideasProject, ".sonder/project.json"), "utf8"),
+  );
+  const lighthouseMeta = ideasMeta.outline[ideasMeta.files[lighthouse]];
+  assert.equal(lighthouseMeta.status, "Idea");
+  assert.ok(recent(lighthouseMeta.captured));
+  assert.ok(
+    Date.parse(lighthouseMeta.captured) < Date.parse(kept[0].at),
+    "the chapter keeps its idea's earlier time, not the filing time",
+  );
+  // A note beside the book, headed with the time.
+  const gulls = await readFile(join(ideasProject, "Notes/Gulls.md"), "utf8");
+  assert.match(
+    gulls,
+    /^\*\d{1,2} [A-Z][a-z]+ \d{4}, \d\d:\d\d\*\n\nGulls follow the ferry out\.\n$/,
+  );
+  // The story bible entry gains a dated paragraph and keeps its front matter.
+  const ann = await readFile(join(ideasProject, "Story bible/Ann.md"), "utf8");
+  assert.ok(ann.startsWith("---\nid: ent-ann\ntype: Character\nname: Ann\n---\n\nTall, grey eyes.\n\n*"));
+  assert.ok(ann.endsWith(" · Ann*\n\nAnn keeps a ledger of storms.\n"), ann);
+  // The chapter gains the idea at its end and a margin note with the time.
+  assert.equal(
+    await readFile(join(ideasProject, "Storm.md"), "utf8"),
+    "It rained all night.\n\nA bell rings under the water.",
+  );
+  const stormNotes = JSON.parse(
+    await readFile(join(ideasProject, ".sonder/notes", ideaIds[0] + ".json"), "utf8"),
+  );
+  const ideaNote = stormNotes.find((n) => n.tag === "idea");
+  assert.equal(ideaNote.quote, "A bell rings under the water.");
+  assert.match(ideaNote.text, /^From an idea written .+, tagged harbour\.$/);
+  assert.ok(ideaNote.id.startsWith("idea-"));
+  assert.equal(stormNotes.length, 1);
+  assert.equal(
+    await readFile(join(ideasProject, "Arrival.md"), "utf8"),
+    "The ferry came in.",
+  );
+  run(ideasLibrary, "ideas-reopen", 390);
+  // Delete then Undo puts the same idea back: same id, same time.
+  assert.deepEqual(
+    parseInbox(await readFile(join(ideasLibrary, "Ideas.md"), "utf8")).ideas,
+    kept,
   );
   const materialLibrary = join(sandbox, "material");
   await mkdir(materialLibrary);
