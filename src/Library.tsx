@@ -12,8 +12,14 @@ import {
   FileInput,
   ListOrdered,
   FileOutput,
+  BookUser,
 } from "lucide-react";
-import { folderKey, placeAmong, tree as projectTree } from "./chapters";
+import {
+  folderKey,
+  inBible,
+  placeAmong,
+  tree as projectTree,
+} from "./chapters";
 import { useReorder } from "./Reorder";
 import { NameDialog, Sheet } from "./Dialog";
 import * as disk from "./files";
@@ -43,6 +49,9 @@ type Props = {
   active?: string;
   selectProject: (p: Project) => Promise<void>;
   outline?: { open: () => void; current: boolean };
+  bible?: { open: () => void; current: boolean };
+  // Story bible files open as entries rather than as chapters.
+  openEntry?: (item: Item) => void;
   exportBook?: () => void;
 };
 const ancestors = (path: string) =>
@@ -68,6 +77,8 @@ export function Library({
   selectProject,
   showError,
   outline,
+  bible,
+  openEntry,
   exportBook,
 }: Props) {
   const [dialog, setDialog] = useState(""),
@@ -148,6 +159,8 @@ export function Library({
             data-target={i.folder && folder === i.path ? "true" : undefined}
             onClick={() => {
               if (i.folder) toggle(i.path);
+              else if (openEntry && editable(i.path) && inBible(i.path))
+                openEntry(i);
               else if (editable(i.path))
                 void choose(p!, i).catch((e) => showError(String(e)));
               else
@@ -298,6 +311,17 @@ export function Library({
                 >
                   <ListOrdered />
                   <span>Outline</span>
+                </button>
+              </div>
+            )}
+            {bible && (
+              <div className={"file-row " + (bible.current ? "selected" : "")}>
+                <button
+                  aria-current={bible.current ? "page" : undefined}
+                  onClick={bible.open}
+                >
+                  <BookUser />
+                  <span>Story bible</span>
                 </button>
               </div>
             )}

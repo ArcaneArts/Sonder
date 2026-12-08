@@ -25,6 +25,7 @@ import {
 } from "./SprintView";
 import { useFocusMode } from "./FocusMode";
 import { ExportSheet } from "./ExportView";
+import { BibleView, EntitySheet, useBible } from "./BibleView";
 import { readingOrder } from "./chapters";
 import { Settings, usePreferences } from "./Settings";
 import { Draft, observeText } from "./drafts";
@@ -42,7 +43,16 @@ import {
 } from "./projects";
 import "./style.css";
 type View =
-  "Write" | "Outline" | "Files" | "Projects" | "Search" | "Stats" | "Settings";
+  | "Write"
+  | "Outline"
+  | "Bible"
+  | "Files"
+  | "Projects"
+  | "Search"
+  | "Stats"
+  | "Settings";
+// Views that belong to the open project and keep its files in the sidebar.
+const projectViews: View[] = ["Write", "Outline", "Bible"];
 function App() {
   const surface = useScrollSurface<HTMLElement>();
   const [projects, setProjects] = useState<Project[]>([]),
@@ -72,6 +82,10 @@ function App() {
   const [exporting, setExporting] = useState(false);
   // A restore reopens the same chapter; a new key makes the editor start from the restored text.
   const [restores, setRestores] = useState(0);
+  const bible = useBible(project);
+  // The story bible entry shown in a sheet; no id means a new entry.
+  const [entitySheet, setEntitySheet] = useState<{ id?: string }>();
+  const openEntity = (id: string) => setEntitySheet({ id });
   const theme = prefs.theme.value;
   const current = useRef<Draft | undefined>(undefined),
     request = useRef(0);
@@ -231,7 +245,8 @@ function App() {
           <button
             aria-current={
               v === view ||
-              (v === "Write" && (view === "Files" || view === "Outline"))
+              (v === "Write" &&
+                (view === "Files" || projectViews.includes(view)))
                 ? "page"
                 : undefined
             }
@@ -260,6 +275,16 @@ function App() {
         current: view === "Outline",
         open: () => void navigate("Outline").catch((e) => setError(String(e))),
       }}
+      bible={{
+        current: view === "Bible",
+        open: () => void navigate("Bible").catch((e) => setError(String(e))),
+      }}
+      openEntry={(item) => {
+        const found = bible.entities.find((e) => e.path === item.path);
+        if (found) openEntity(found.id);
+        else if (project)
+          void choose(project, item).catch((e) => setError(String(e)));
+      }}
       exportBook={() => setExporting(true)}
     />
   );
@@ -277,7 +302,7 @@ function App() {
           Sonder
         </div>
         {nav(false)}
-        {(view === "Write" || view === "Outline") && project && (
+        {projectViews.includes(view) && project && (
           <section className="project-sidebar" aria-label="Project files">
             {library}
           </section>
@@ -298,8 +323,7 @@ function App() {
           <header className="workspace-bar" data-tauri-drag-region>
             <ScrollMaterial />
             <span className="workspace-location" data-tauri-drag-region>
-              {(view === "Write" || view === "Files" || view === "Outline") &&
-              project ? (
+              {(view === "Files" || projectViews.includes(view)) && project ? (
                 <>
                   <button
                     onClick={() =>
@@ -317,11 +341,13 @@ function App() {
                       <span aria-hidden>/</span>
                       <strong>{draft.item.path}</strong>
                     </>
-                  ) : view === "Outline" ? (
+                  ) : view === "Outline" || view === "Bible" ? (
                     <>
                       <span>{project.meta.name}</span>
                       <span aria-hidden>/</span>
-                      <strong>Outline</strong>
+                      <strong>
+                        {view === "Bible" ? "Story bible" : "Outline"}
+                      </strong>
                     </>
                   ) : (
                     <strong>{project.meta.name}</strong>
@@ -332,7 +358,7 @@ function App() {
               )}
             </span>
             <SprintTimer sprint={sprint} open={showSprint} />
-            {(view === "Write" || view === "Outline") && project && (
+            {projectViews.includes(view) && project && (
               <button
                 className="mobile-files"
                 onClick={() =>
@@ -372,6 +398,8 @@ function App() {
               openSprint={showSprint}
               status={status}
               restoredNotice={restoredNotice}
+              entities={bible.entities}
+              openEntity={openEntity}
               reload={(message) => {
                 const open = current.current;
                 if (!open) return;
@@ -406,6 +434,8 @@ function App() {
               openGoals={showGoals}
               openExport={() => setExporting(true)}
               flush={() => current.current?.flush() ?? Promise.resolve()}
+              characters={bible.entities.filter((e) => e.kind === "Character")}
+              openEntity={openEntity}
               povOptions={[
                 ...new Set(
                   Object.values(project.meta.outline)
@@ -413,6 +443,15 @@ function App() {
                     .filter((v): v is string => !!v),
                 ),
               ]}
+            />
+          )}
+          {view === "Bible" && project && (
+            <BibleView
+              project={project}
+              entities={bible.entities}
+              draftFor={(id) => draftFor(project, id)}
+              open={openEntity}
+              create={() => setEntitySheet({})}
             />
           )}
           {view === "Search" && (
@@ -464,6 +503,27 @@ function App() {
           project={project}
           flush={() => current.current?.flush() ?? Promise.resolve()}
           close={() => setExporting(false)}
+        />
+      )}
+      {entitySheet && project && (
+        <EntitySheet
+          project={project}
+          entity={bible.entities.find((e) => e.id === entitySheet.id)}
+          entities={bible.entities}
+          draftFor={(id) => draftFor(project, id)}
+          close={() => setEntitySheet(undefined)}
+          openChapter={(item, name) => {
+            setEntitySheet(undefined);
+            void choose(project, item, { text: name, nonce: Date.now() }).catch(
+              (e) => setError(String(e)),
+            );
+          }}
+          saved={(p, id) => {
+            update(p);
+            bible.reload();
+            setEntitySheet({ id });
+          }}
+          changed={() => setRestores((n) => n + 1)}
         />
       )}
       <div className="mobile-nav">

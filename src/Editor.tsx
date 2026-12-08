@@ -3,7 +3,8 @@ import { EditorContent, useEditor, type Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { Markdown } from "@tiptap/markdown";
 import { Extension } from "@tiptap/core";
-import { Plugin } from "@tiptap/pm/state";
+import { Plugin, TextSelection } from "@tiptap/pm/state";
+import type { EditorView } from "@tiptap/pm/view";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { projection } from "./manuscript";
 import {
@@ -40,6 +41,26 @@ import { Draft } from "./drafts";
 import { chapterTitle, type Note } from "./projects";
 import { paragraphAt, typewriterShift } from "./typewriter";
 import { focusShortcut } from "./FocusMode";
+import {
+  entityFromHref,
+  entityHref,
+  mentionQuery,
+  suggest,
+  type Entity,
+} from "./bible";
+import { MentionCard, MentionMenu } from "./Mentions";
+
+type Menu = {
+  from: number;
+  to: number;
+  query: string;
+  items: Entity[];
+  index: number;
+};
+const mentionLink = (t: EventTarget | null) =>
+  (t as Element | null)?.closest?.<HTMLAnchorElement>(
+    'a[href^="sonder:entity/"]',
+  ) ?? null;
 
 function offset(positions: number[], pos: number) {
   let i = 0;
@@ -57,8 +78,13 @@ export function Manuscript({
   reload,
   status,
   restoredNotice = "",
+  entities = [],
+  openEntity,
 }: {
   draft: Draft;
+  // Story bible entries offered after @, and the sheet a mention opens.
+  entities?: Entity[];
+  openEntity?: (id: string) => void;
   reload?: (message: string) => void;
   restoredNotice?: string;
   // The save state, shown under the session line so it stays with the text in every layout.
@@ -100,6 +126,78 @@ export function Manuscript({
       useRef<() => { top: number; bottom: number } | undefined>(undefined);
   dimRef.current = dimming;
   typewriterRef.current = typewriter;
+  const entitiesRef = useRef(entities);
+  entitiesRef.current = entities;
+  const [menu, setMenu] = useState<Menu>();
+  const menuRef = useRef(menu);
+  menuRef.current = menu;
+  // An @ the writer closed with Escape stays plain until they type somewhere else.
+  const dismissed = useRef(-1);
+  const [card, setCard] = useState<{
+    id: string;
+    link: HTMLAnchorElement;
+    touch: boolean;
+  }>();
+  const lastPointer = useRef("mouse");
+  const openRef = useRef(openEntity);
+  openRef.current = openEntity;
+  // Offers entries while an @ word is being typed in plain text (not inside a link or code).
+  function scanMention(view: EditorView) {
+    const { selection } = view.state;
+    const $from = selection.$from;
+    const plain =
+      selection.empty &&
+      entitiesRef.current.length > 0 &&
+      !$from.parent.type.spec.code &&
+      !$from.marks().some((m) => m.type.name === "link" || m.type.spec.code);
+    const query = plain
+      ? mentionQuery(
+          $from.parent.textBetween(0, $from.parentOffset, undefined, "\ufffc"),
+        )
+      : undefined;
+    const from = $from.pos - (query?.length ?? 0) - 1;
+    if (query === undefined) dismissed.current = -1;
+    const items =
+      query === undefined || dismissed.current === from
+        ? []
+        : suggest(entitiesRef.current, query);
+    if (!items.length) {
+      if (menuRef.current) setMenu(undefined);
+      return;
+    }
+    setMenu((prev) => ({
+      from,
+      to: $from.pos,
+      query: query!,
+      items,
+      index:
+        prev && prev.from === from ? Math.min(prev.index, items.length - 1) : 0,
+    }));
+  }
+  // Replaces the @ word with a link to the entry, then a space outside the link.
+  function insertMention(view: EditorView, m: Menu, e: Entity) {
+    const q = m.query.toLocaleLowerCase();
+    const label =
+      [e.name, ...e.aliases].find((n) => n.toLocaleLowerCase().startsWith(q)) ??
+      e.name;
+    const { schema } = view.state;
+    const link = schema.marks.link.create({ href: entityHref(e.id) });
+    const marks = view.state.doc
+      .resolve(m.from)
+      .marks()
+      .filter((x) => x.type !== link.type);
+    const spaced = /\s/.test(view.state.doc.textBetween(m.to, m.to + 1) || "x");
+    const nodes = [schema.text(label, link.addToSet(marks))];
+    if (!spaced) nodes.push(schema.text(" ", marks));
+    const tr = view.state.tr.replaceWith(m.from, m.to, nodes);
+    tr.setSelection(TextSelection.create(tr.doc, m.from + label.length + 1));
+    tr.setStoredMarks(marks);
+    // A chosen suggestion isn't typed by hand.
+    kind.current = "paste";
+    setMenu(undefined);
+    view.dispatch(tr.scrollIntoView());
+    view.focus();
+  }
   /*
    * Typewriter scrolling keeps the line being written at a steady height in the visible part of
    * the workspace, which on a phone excludes the software keyboard. Clicks and taps move the caret
@@ -191,7 +289,7 @@ export function Manuscript({
     {
       extensions: [
         StarterKit.configure({
-          link: { openOnClick: false },
+          link: { openOnClick: false, protocols: ["sonder"] },
           // An empty paragraph added after a closing list would change the file just by opening it.
           trailingNode: false,
         }),
@@ -267,6 +365,28 @@ export function Manuscript({
       content: draft.body,
       contentType: "markdown",
       editorProps: {
+        handleKeyDown: (view, e) => {
+          const m = menuRef.current;
+          if (!m) return false;
+          if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+            const step = e.key === "ArrowDown" ? 1 : -1;
+            setMenu({
+              ...m,
+              index: (m.index + step + m.items.length) % m.items.length,
+            });
+            return true;
+          }
+          if (e.key === "Enter" || e.key === "Tab") {
+            insertMention(view, m, m.items[m.index]);
+            return true;
+          }
+          if (e.key === "Escape") {
+            dismissed.current = m.from;
+            setMenu(undefined);
+            return true;
+          }
+          return false;
+        },
         attributes: {
           role: "textbox",
           "aria-label": "Chapter text",
@@ -332,10 +452,19 @@ export function Manuscript({
               setSelected(id);
               setRail(true);
             }
+            // A click on a mention opens its entry; a tap only places the caret.
+            const entity = entityFromHref(
+              mentionLink(e.target)?.getAttribute("href"),
+            );
+            if (entity && lastPointer.current === "mouse" && !id) {
+              setCard(undefined);
+              openRef.current?.(entity);
+            }
             return false;
           },
-          pointerdown: () => {
+          pointerdown: (_v, e) => {
             pointerAt.current = Date.now();
+            lastPointer.current = e.pointerType;
             return false;
           },
           keydown: (_v, e) => {
@@ -372,9 +501,11 @@ export function Manuscript({
           transaction.before.content.findDiffStart(e.state.doc.content) ?? 0,
         );
         change(e.getMarkdown(), projection(e.state.doc).text);
+        scanMention(e.view);
       },
       onSelectionUpdate: ({ editor: e }) => {
         if (sourceRef.current) return;
+        scanMention(e.view);
         settle(() =>
           e.isDestroyed || sourceRef.current
             ? undefined
@@ -389,6 +520,83 @@ export function Manuscript({
     },
     [draft],
   );
+  /*
+   * Pointing at a mention shows its card after a moment; on a touch screen a long press does.
+   * The touch card stays until the next tap elsewhere so its button can be reached.
+   */
+  useEffect(() => {
+    const dom = editor && !editor.isDestroyed ? editor.view.dom : undefined;
+    if (!dom) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let start = { x: 0, y: 0 };
+    const show = (a: HTMLAnchorElement, touch: boolean) => {
+      const id = entityFromHref(a.getAttribute("href"));
+      if (!id) return;
+      setCard({ id, touch, link: a });
+    };
+    const over = (e: PointerEvent) => {
+      if (e.pointerType !== "mouse") return;
+      const a = mentionLink(e.target);
+      clearTimeout(timer);
+      if (a) timer = setTimeout(() => show(a, false), 300);
+      else setCard((c) => (c?.touch ? c : undefined));
+    };
+    const down = (e: PointerEvent) => {
+      const a = mentionLink(e.target);
+      clearTimeout(timer);
+      if (e.pointerType === "mouse" || !a) return;
+      start = { x: e.clientX, y: e.clientY };
+      timer = setTimeout(() => show(a, true), 450);
+    };
+    const move = (e: PointerEvent) => {
+      if (
+        e.pointerType !== "mouse" &&
+        Math.hypot(e.clientX - start.x, e.clientY - start.y) > 10
+      )
+        clearTimeout(timer);
+    };
+    const up = (e: PointerEvent) => {
+      if (e.pointerType !== "mouse") clearTimeout(timer);
+    };
+    const leave = () => {
+      clearTimeout(timer);
+      setCard((c) => (c?.touch ? c : undefined));
+    };
+    dom.addEventListener("pointerover", over);
+    dom.addEventListener("pointerdown", down);
+    dom.addEventListener("pointermove", move);
+    dom.addEventListener("pointerup", up);
+    dom.addEventListener("pointercancel", up);
+    dom.addEventListener("pointerleave", leave);
+    return () => {
+      clearTimeout(timer);
+      dom.removeEventListener("pointerover", over);
+      dom.removeEventListener("pointerdown", down);
+      dom.removeEventListener("pointermove", move);
+      dom.removeEventListener("pointerup", up);
+      dom.removeEventListener("pointercancel", up);
+      dom.removeEventListener("pointerleave", leave);
+    };
+  }, [editor]);
+  /*
+   * A touch card closes on the next tap outside it. Scrolling doesn't close it: iOS scrolls the
+   * page when a long press opens the keyboard, and the card follows its mention instead.
+   */
+  useEffect(() => {
+    if (!card) return;
+    const away = (e: Event) => {
+      if (!(e.target as Element)?.closest?.(".mention-card"))
+        setCard(undefined);
+    };
+    document.addEventListener("pointerdown", away, true);
+    return () => document.removeEventListener("pointerdown", away, true);
+  }, [card]);
+  // The menu closes in Markdown source, and checks again when the entries arrive or change.
+  useEffect(() => {
+    if (source) setMenu(undefined);
+    else if (editor && !editor.isDestroyed && editor.isFocused)
+      scanMention(editor.view);
+  }, [source, entities, editor]);
   // Redraw the dimming when it is switched; the first render already draws it.
   const dimDrawn = useRef(dimming);
   useEffect(() => {
@@ -719,6 +927,33 @@ export function Manuscript({
           </div>
         ) : (
           <EditorContent editor={editor} />
+        )}
+        {menu && editor && !source && (
+          <MentionMenu
+            items={menu.items}
+            index={menu.index}
+            anchor={() =>
+              editor.isDestroyed
+                ? undefined
+                : editor.view.coordsAtPos(menu.from)
+            }
+            pick={(i) => insertMention(editor.view, menu, menu.items[i])}
+          />
+        )}
+        {card && (
+          <MentionCard
+            entity={entities.find((e) => e.id === card.id)}
+            anchor={() =>
+              card.link.isConnected
+                ? card.link.getBoundingClientRect()
+                : undefined
+            }
+            touch={card.touch}
+            open={() => {
+              setCard(undefined);
+              openEntity?.(card.id);
+            }}
+          />
         )}
         <footer className="session">
           <button

@@ -1948,3 +1948,200 @@ blockquote {
     font-size: 16px;
   }
 }
+
+/* Story bible */
+.tiptap a[href^="sonder:entity/"] {
+  color: inherit;
+  text-decoration: underline dotted;
+  text-decoration-color: var(--accent);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.bible .setting-help {
+  margin: -6px 0 18px;
+  max-width: 60ch;
+}
+.empty-bible {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  color: var(--muted);
+}
+.entity-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  width: 100%;
+  padding: 10px;
+  border-radius: 10px;
+  text-align: left;
+}
+.entity-row > svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  color: var(--muted);
+}
+.entity-row > span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.entity-row strong {
+  font-weight: 550;
+  font-size: 16px;
+}
+.entity-row span span,
+.entity-row small {
+  overflow-wrap: anywhere;
+}
+.entity-row small,
+.entity-row .placeholder {
+  color: var(--muted);
+}
+@media (hover: hover) {
+  .entity-row:hover {
+    background: color-mix(in srgb, var(--hover) 55%, transparent);
+  }
+}
+.entity-page {
+  margin-top: 12px;
+  overflow-wrap: anywhere;
+}
+.entity-page h3 {
+  margin: 22px 0 6px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.entity-page p {
+  margin: 0 0 8px;
+}
+.entity-page .entity-kind,
+.entity-page .placeholder {
+  color: var(--muted);
+}
+.entity-page .entity-kind {
+  font-size: 13px;
+}
+.entity-notes {
+  white-space: pre-wrap;
+}
+.entity-page .replace-done {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+.appearance-list {
+  display: grid;
+  gap: 2px;
+  margin: 4px 0 8px;
+  padding: 0;
+  list-style: none;
+}
+.appearance-list button {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  width: 100%;
+  padding: 8px;
+  border-radius: 8px;
+  text-align: left;
+}
+.appearance-list small {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  flex: none;
+}
+.link-button {
+  padding: 0;
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.link-button:hover {
+  background: transparent;
+}
+.outline-main small .link-button {
+  color: inherit;
+  text-decoration-color: var(--accent);
+  font-size: inherit;
+}
+.rename-entity .check {
+  margin: 4px 0;
+}
+.mention-menu,
+.mention-card {
+  position: absolute;
+  z-index: 7;
+  background: var(--surface);
+  border-radius: 12px;
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--line) 60%, transparent),
+    0 12px 32px rgb(0 0 0 / 0.22);
+  animation: appear 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.mention-menu {
+  display: grid;
+  min-width: 200px;
+  max-width: min(320px, calc(100vw - 32px));
+  padding: 4px;
+}
+.mention-menu [role="option"] {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 16px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.mention-menu [aria-selected="true"] {
+  background: var(--hover);
+}
+.mention-menu strong {
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+.mention-menu small,
+.mention-card small {
+  color: var(--muted);
+}
+.mention-card {
+  display: grid;
+  gap: 2px;
+  width: min(300px, calc(100vw - 32px));
+  padding: 12px 14px;
+  pointer-events: none;
+}
+.mention-card[data-touch="true"] {
+  pointer-events: auto;
+}
+.mention-card p {
+  margin: 4px 0;
+  overflow-wrap: anywhere;
+}
+.mention-card .placeholder {
+  color: var(--muted);
+}
+.mention-card button {
+  justify-self: start;
+  margin-top: 6px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mention-menu,
+  .mention-card {
+    animation: none;
+  }
+}
+@media (pointer: coarse) {
+  .mention-menu [role="option"] {
+    min-height: 44px;
+    align-items: center;
+  }
+}
+.dialog .match-row {
+  margin: 0;
+}

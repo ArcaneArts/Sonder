@@ -584,6 +584,105 @@ try {
   replaceKinds = await replaceEvents();
   assert.equal(replaceKinds.filter((e) => e.kind === "find-replace").length, 1);
   assert.equal(replaceKinds.filter((e) => e.kind === "restore").length, 1);
+  // Story bible: mentions, the entry page, a new entry, renaming with a preview, and POV.
+  const bibleLibrary = join(sandbox, "bible");
+  const bibleProject = join(bibleLibrary, "Novel");
+  const bibleDir = join(bibleProject, "Story bible");
+  await mkdir(join(bibleProject, ".sonder"), { recursive: true });
+  await mkdir(bibleDir);
+  const bibleStorm = "00000000-0000-4000-8000-0000000000c1";
+  const bibleArrival = "00000000-0000-4000-8000-0000000000c2";
+  await writeFile(
+    join(bibleProject, ".sonder/project.json"),
+    JSON.stringify({
+      version: 1,
+      id: "00000000-0000-4000-8000-0000000000c0",
+      name: "Novel",
+      files: { "Storm.md": bibleStorm, "Arrival.md": bibleArrival },
+      order: { "": [bibleStorm, bibleArrival] },
+    }),
+  );
+  await writeFile(
+    join(bibleProject, "Storm.md"),
+    "Ann Hale climbed to Gull Point.\n",
+  );
+  const bibleArrivalText = "Ann met anna at the Harbour below Gull Point.\n";
+  await writeFile(join(bibleProject, "Arrival.md"), bibleArrivalText);
+  const ann = (name) =>
+    "---\nid: ent-ann\ntype: Character\nname: " +
+    name +
+    "\naliases: Ann\nsummary: The harbourmaster's daughter.\ncolour: grey\n---\n\nKeeps the lamp log.\n";
+  const gullText =
+    "---\nid: ent-gull\ntype: Place\nname: Gull Point\nsummary: Where the lighthouse stands.\n---\n";
+  await writeFile(join(bibleDir, "Ann Hale.md"), ann("Ann Hale"));
+  await writeFile(join(bibleDir, "Gull Point.md"), gullText);
+  const bibleSnaps = async () => {
+    const dir = join(bibleProject, ".sonder/snapshots");
+    return Promise.all(
+      (await readdir(dir)).map(async (f) =>
+        JSON.parse(await readFile(join(dir, f, "snapshot.json"), "utf8")),
+      ),
+    );
+  };
+  run(bibleLibrary, "bible");
+  const stormAfter =
+    "Ann Marlow climbed to Gull Point. Later [Gull Point](sonder:entity/ent-gull) and @Nobody.";
+  assert.equal(
+    await readFile(join(bibleProject, "Storm.md"), "utf8"),
+    stormAfter,
+    "the mention is a Markdown link, the rename reached the chapter, unknown @text is plain",
+  );
+  assert.equal(
+    await readFile(join(bibleProject, "Arrival.md"), "utf8"),
+    bibleArrivalText,
+  );
+  assert.deepEqual((await readdir(bibleDir)).sort(), [
+    "Ann Marlow.md",
+    "Gull Point.md",
+    "Mara Quill.md",
+  ]);
+  assert.equal(
+    await readFile(join(bibleDir, "Ann Marlow.md"), "utf8"),
+    ann("Ann Marlow"),
+    "the id, other names, summary, unknown keys and notes are kept",
+  );
+  assert.match(
+    await readFile(join(bibleDir, "Mara Quill.md"), "utf8"),
+    /^---\nid: [0-9a-f-]{36}\ntype: Character\nname: Mara Quill\nsummary: Ann's rival\.\n---\n\nRuns the ferry\.\n$/,
+  );
+  const bibleMeta = JSON.parse(
+    await readFile(join(bibleProject, ".sonder/project.json"), "utf8"),
+  );
+  assert.deepEqual(bibleMeta.outline[bibleStorm], {
+    pov: "Ann Marlow",
+    povId: "ent-ann",
+  });
+  let snaps = await bibleSnaps();
+  assert.deepEqual(
+    snaps.map((m) => m.replace),
+    [{ find: "Ann Hale", with: "Ann Marlow", count: 1 }],
+  );
+  run(bibleLibrary, "bible-reopen", 390);
+  assert.equal(
+    await readFile(join(bibleProject, "Storm.md"), "utf8"),
+    stormAfter,
+    "undoing a rename puts the chapters back",
+  );
+  assert.equal(
+    await readFile(join(bibleProject, "Arrival.md"), "utf8"),
+    bibleArrivalText,
+  );
+  assert.equal(await readFile(join(bibleDir, "Gull Point.md"), "utf8"), gullText);
+  assert.deepEqual((await readdir(bibleDir)).sort(), [
+    "Ann Marlow.md",
+    "Gull Point.md",
+    "Mara Quill.md",
+  ]);
+  snaps = await bibleSnaps();
+  const gullRename = snaps.find((m) => m.replace?.find === "Gull Point");
+  assert.equal(gullRename.replace.count, 3);
+  assert.ok(gullRename.replace.undone > 0);
+  assert.equal(snaps.length, 3);
   const materialLibrary = join(sandbox, "material");
   await mkdir(materialLibrary);
   run(materialLibrary, "material", 390);

@@ -7,6 +7,8 @@ export const chapterMetaSchema = z.object({
   synopsis: z.string().optional(),
   status: z.enum(statuses).optional(),
   pov: z.string().optional(),
+  // The story bible entry for the point-of-view character, when there is one; `pov` keeps its name.
+  povId: z.string().optional(),
 });
 export type ChapterMeta = z.infer<typeof chapterMetaSchema>;
 export const orderSchema = z.record(z.string(), z.array(z.string()));
@@ -14,6 +16,10 @@ export type Order = z.infer<typeof orderSchema>;
 
 type Row = { path: string; folder: boolean; id: string };
 export const editable = (path: string) => /\.(md|markdown|txt)$/i.test(path);
+// The story bible's entries are Markdown too, but they aren't chapters of the book.
+export const bibleFolder = "Story bible";
+export const inBible = (path: string) =>
+  path === bibleFolder || path.startsWith(bibleFolder + "/");
 export const parentOf = (path: string) =>
   path.split("/").slice(0, -1).join("/");
 
@@ -55,7 +61,8 @@ export function tree<T extends Row>(items: T[], order: Order = {}) {
 export function readingOrder<T extends Row>(
   items: T[],
   order: Order = {},
-  include: (item: T) => boolean = (i) => !i.folder && editable(i.path),
+  include: (item: T) => boolean = (i) =>
+    !i.folder && editable(i.path) && !inBible(i.path),
 ) {
   const children = tree(items, order);
   const result: T[] = [];

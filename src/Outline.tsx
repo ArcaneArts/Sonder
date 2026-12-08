@@ -10,6 +10,7 @@ import { paceText } from "./GoalsView";
 import { read } from "./files";
 import { words } from "./activity";
 import { manuscriptText } from "./manuscript";
+import type { Entity } from "./bible";
 import {
   folderKey,
   parentOf,
@@ -45,6 +46,8 @@ export function Outline({
   choose,
   showError,
   povOptions = [],
+  characters = [],
+  openEntity,
   today,
   openGoals,
   openExport,
@@ -55,6 +58,9 @@ export function Outline({
   choose: (p: Project, item: Item) => Promise<void>;
   showError: (s: string) => void;
   povOptions?: string[];
+  // Story bible characters, offered as points of view and shown by their current name.
+  characters?: Entity[];
+  openEntity?: (id: string) => void;
   today: string;
   openGoals: () => void;
   openExport: () => void;
@@ -248,14 +254,34 @@ export function Outline({
                       {meta.synopsis || "No synopsis yet"}
                     </p>
                     <small>
-                      {[
-                        meta.pov && "POV " + meta.pov,
-                        counts[c.id] !== undefined &&
+                      {(() => {
+                        const character = characters.find(
+                          (e) => e.id === meta.povId,
+                        );
+                        const pov = character?.name ?? meta.pov;
+                        const length =
+                          counts[c.id] !== undefined &&
                           number(counts[c.id]) +
-                            (counts[c.id] === 1 ? " word" : " words"),
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
+                            (counts[c.id] === 1 ? " word" : " words");
+                        return (
+                          <>
+                            {pov &&
+                              (character && openEntity ? (
+                                <button
+                                  data-no-drag
+                                  className="link-button"
+                                  onClick={() => openEntity(character.id)}
+                                >
+                                  POV {pov}
+                                </button>
+                              ) : (
+                                "POV " + pov
+                              ))}
+                            {pov && length && " · "}
+                            {length}
+                          </>
+                        );
+                      })()}
                     </small>
                   </div>
                   <label className="outline-status" data-no-drag>
@@ -310,6 +336,7 @@ export function Outline({
           title={chapterTitle(editing.path)}
           meta={p.meta.outline[editing.id] ?? {}}
           povOptions={povOptions}
+          characters={characters}
           close={() => setEditing(undefined)}
           save={(value) => change(editing.id, value)}
         />
@@ -322,28 +349,38 @@ function ChapterDetails({
   title,
   meta,
   povOptions,
+  characters,
   close,
   save,
 }: {
   title: string;
   meta: ChapterMeta;
   povOptions: string[];
+  characters: Entity[];
   close: () => void;
   save: (value: ChapterMeta) => Promise<void>;
 }) {
   const [synopsis, setSynopsis] = useState(meta.synopsis ?? ""),
     [status, setStatus] = useState(meta.status ?? ""),
-    [pov, setPov] = useState(meta.pov ?? ""),
+    [pov, setPov] = useState(
+      characters.find((e) => e.id === meta.povId)?.name ?? meta.pov ?? "",
+    ),
     [error, setError] = useState("");
   return (
     <Sheet deliberate title={title} close={close}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
+          // A name or other name of a story bible character links the chapter to that entry.
+          const name = pov.trim();
+          const character =
+            characters.find((e) => e.name === name) ??
+            characters.find((e) => e.aliases.includes(name));
           void save({
             synopsis: synopsis.trim(),
             status: (status || undefined) as Status | undefined,
-            pov: pov.trim(),
+            pov: character?.name ?? name,
+            povId: character?.id,
           })
             .then(close)
             .catch((err) => setError(String(err)));
@@ -376,7 +413,9 @@ function ChapterDetails({
             onChange={(e) => setPov(e.target.value)}
           />
           <datalist id="pov-options">
-            {povOptions.map((o) => (
+            {[
+              ...new Set([...characters.map((e) => e.name), ...povOptions]),
+            ].map((o) => (
               <option key={o} value={o} />
             ))}
           </datalist>

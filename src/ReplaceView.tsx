@@ -12,10 +12,11 @@ import {
 } from "./restore";
 import type { Snapshot } from "./snapshots";
 import { readingOrder } from "./chapters";
+import { useWorker } from "./useWorker";
 
 type Match = Span & ReturnType<typeof excerpt>;
-type Found = { id: string; path: string; matches: Match[] };
-const plural = (n: number, one: string, many = one + "s") =>
+export type Found = { id: string; path: string; matches: Match[] };
+export const plural = (n: number, one: string, many = one + "s") =>
   n.toLocaleString() + " " + (n === 1 ? one : many);
 const when = (time: number) =>
   new Date(time).toLocaleString(undefined, {
@@ -38,71 +39,37 @@ const store = (key: string, on: boolean) => {
 };
 
 /*
- * Replace across the open project or chapter. The preview lists every match with its context;
- * each can be left out. Applying takes a snapshot first, so the batch can be undone here.
+ * The scan, preview choices, apply and undo behind a replacement, shared by find and replace and
+ * by renaming a story bible entry. Scans run in a worker; applying takes a snapshot first.
  */
-export function ReplacePanel({
+export function useReplace({
   project,
-  chapter,
+  inScope,
   term,
+  replacement,
+  options,
   draftFor,
   changed,
 }: {
   project: Project;
-  chapter?: Item;
+  inScope: Item[];
   term: string;
+  replacement: string;
+  options: ReplaceOptions;
   draftFor: (id: string) => Promise<Draft | undefined>;
   changed: () => void;
 }) {
-  const [replacement, setReplacement] = useState(
-    () => sessionStorage.getItem("last-replacement") ?? "",
-  );
-  const [options, setOptions] = useState<ReplaceOptions>(() => ({
-    caseSensitive: stored("replace.case"),
-    wholeWord: stored("replace.whole"),
-  }));
-  const [scope, setScope] = useState<"project" | "chapter">("project");
   const [found, setFound] = useState<Found[]>();
   const [left, setLeft] = useState<Set<string>>(new Set());
-  const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [latest, setLatest] = useState<Snapshot>();
   const [round, setRound] = useState(0);
-  const worker = useRef<Worker | null>(null);
-  const pending = useRef(new Map<number, (data: any) => void>());
-  const next = useRef(0);
-
-  useEffect(() => {
-    const w = new Worker(new URL("./replace.worker.ts", import.meta.url), {
-      type: "module",
-    });
-    w.onmessage = (e) => {
-      pending.current.get(e.data.id)?.(e.data);
-      pending.current.delete(e.data.id);
-    };
-    w.onerror = (e) => setError(e.message);
-    worker.current = w;
-    return () => w.terminate();
-  }, []);
-  const ask = (body: object) =>
-    new Promise<any>((resolve, reject) => {
-      const id = ++next.current;
-      pending.current.set(id, (data) =>
-        data.error ? reject(Error(data.error)) : resolve(data),
-      );
-      worker.current?.postMessage({ id, ...body });
-    });
-
-  const inScope = useMemo(
+  const ask = useWorker(
     () =>
-      scope === "chapter" && chapter
-        ? [chapter]
-        : readingOrder(project.items, project.meta.order).filter(
-            (i) => !i.folder && editable(i.path),
-          ),
-    [project, chapter, scope],
+      new Worker(new URL("./replace.worker.ts", import.meta.url), {
+        type: "module",
+      }),
   );
 
   // Chapter text read once per panel and batch, so typing in the field doesn't reread the project.
@@ -123,8 +90,6 @@ export function ReplacePanel({
     return rows;
   }
 
-  // A result line belongs to the search it came from.
-  useEffect(() => setMessage(""), [term, replacement, options, scope]);
   // Scan again whenever what to find, how, or where changes, and after each batch.
   useEffect(() => {
     if (!term.trim()) {
@@ -176,13 +141,22 @@ export function ReplacePanel({
       else nextSet.add(key);
       return nextSet;
     });
-  const setOption = (key: keyof ReplaceOptions, on: boolean) => {
-    store(key === "caseSensitive" ? "replace.case" : "replace.whole", on);
-    setOptions((o) => ({ ...o, [key]: on }));
-  };
+  const toggleAll = () =>
+    setLeft(
+      left.size
+        ? new Set()
+        : new Set(
+            found?.flatMap((c) => c.matches.map((_, i) => c.id + ":" + i)),
+          ),
+    );
 
-  async function apply() {
-    if (!found) return;
+  // Says what happened; `done` is false when the preview was stale and nothing changed.
+  async function apply(): Promise<{
+    done: boolean;
+    message: string;
+    snapshot?: Snapshot;
+  }> {
+    if (!found) return { done: false, message: "" };
     setBusy(true);
     setError("");
     try {
@@ -218,16 +192,17 @@ export function ReplacePanel({
             .join(),
       );
       if (moved || drafts.length !== found.length) {
-        setMessage(
-          "The text changed since this preview, so nothing was replaced. Check the matches again.",
-        );
         setRound((n) => n + 1);
-        return;
+        return {
+          done: false,
+          message:
+            "The text changed since this preview, so nothing was replaced. Check the matches again.",
+        };
       }
       const results = new Map<string, Replaced>(
         r.chapters.map((c: Replaced & { id: string }) => [c.id, c]),
       );
-      await replaceAcross(
+      const snapshot = await replaceAcross(
         drafts.map((draft) => ({
           draft,
           result: results.get(draft.item.id)!,
@@ -235,58 +210,172 @@ export function ReplacePanel({
         term,
         replacement,
       );
-      setMessage(
+      const message =
         "Replaced " +
-          plural(chosen, "match", "matches") +
-          " in " +
-          plural(chosenChapters, "chapter") +
-          ".",
-      );
+        plural(chosen, "match", "matches") +
+        " in " +
+        plural(chosenChapters, "chapter") +
+        ".";
       changed();
       setRound((n) => n + 1);
-    } catch (e) {
-      setError(String(e));
+      return { done: true, message, snapshot };
     } finally {
       setBusy(false);
-      setConfirm(false);
     }
   }
 
-  async function undo() {
-    if (!latest) return;
+  async function undo(snap = latest) {
+    if (!snap) return "";
     setBusy(true);
     setError("");
     try {
       const { restored, missing } = await undoReplace(
         project.root,
-        latest,
+        snap,
         draftFor,
-      );
-      setMessage(
-        "Put back " +
-          plural(restored, "chapter") +
-          (restored === 1 ? " as it was" : " as they were") +
-          " before replacing “" +
-          latest.replace?.find +
-          "”." +
-          (missing
-            ? " " +
-              plural(missing, "chapter") +
-              " from that replacement no longer " +
-              (missing === 1 ? "exists" : "exist") +
-              "."
-            : ""),
       );
       changed();
       setRound((n) => n + 1);
-    } catch (e) {
-      setError(String(e));
+      return (
+        "Put back " +
+        plural(restored, "chapter") +
+        (restored === 1 ? " as it was" : " as they were") +
+        " before replacing “" +
+        snap.replace?.find +
+        "”." +
+        (missing
+          ? " " +
+            plural(missing, "chapter") +
+            " from that replacement no longer " +
+            (missing === 1 ? "exists" : "exist") +
+            "."
+          : "")
+      );
     } finally {
       setBusy(false);
     }
   }
 
-  const undoable = latest?.replace && !latest.replace.undone && latest;
+  return {
+    found,
+    total,
+    chosen,
+    chosenChapters,
+    left,
+    toggle,
+    toggleAll,
+    apply,
+    undo,
+    latest,
+    busy,
+    error,
+    setError,
+  };
+}
+
+// Every match with its context, grouped by chapter, each with a box to leave it out.
+export function MatchList({
+  found,
+  left,
+  toggle,
+  replacement,
+}: {
+  found: Found[];
+  left: Set<string>;
+  toggle: (key: string, on: boolean) => void;
+  replacement: string;
+}) {
+  return found.map((c) => (
+    <section key={c.id} className="match-group">
+      <h3>
+        {chapterTitle(c.path)} <small>{c.path}</small>
+      </h3>
+      <ul>
+        {c.matches.map((m, i) => {
+          const key = c.id + ":" + i;
+          return (
+            <li key={key}>
+              <label className="match-row">
+                <input
+                  type="checkbox"
+                  checked={!left.has(key)}
+                  onChange={(e) => toggle(key, e.target.checked)}
+                />
+                <span>
+                  {m.before}
+                  <del>{m.match}</del>
+                  {!left.has(key) && replacement && <ins>{replacement}</ins>}
+                  {m.after}
+                </span>
+              </label>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  ));
+}
+
+export const manuscriptChapters = (project: Project) =>
+  readingOrder(project.items, project.meta.order).filter(
+    (i) => !i.folder && editable(i.path),
+  );
+
+/*
+ * Replace across the open project or chapter. The preview lists every match with its context;
+ * each can be left out. Applying takes a snapshot first, so the batch can be undone here.
+ */
+export function ReplacePanel({
+  project,
+  chapter,
+  term,
+  draftFor,
+  changed,
+}: {
+  project: Project;
+  chapter?: Item;
+  term: string;
+  draftFor: (id: string) => Promise<Draft | undefined>;
+  changed: () => void;
+}) {
+  const [replacement, setReplacement] = useState(
+    () => sessionStorage.getItem("last-replacement") ?? "",
+  );
+  const [options, setOptions] = useState<ReplaceOptions>(() => ({
+    caseSensitive: stored("replace.case"),
+    wholeWord: stored("replace.whole"),
+  }));
+  const [scope, setScope] = useState<"project" | "chapter">("project");
+  const [confirm, setConfirm] = useState(false);
+  const [message, setMessage] = useState("");
+  const inScope = useMemo(
+    () =>
+      scope === "chapter" && chapter ? [chapter] : manuscriptChapters(project),
+    [project, chapter, scope],
+  );
+  const r = useReplace({
+    project,
+    inScope,
+    term,
+    replacement,
+    options,
+    draftFor,
+    changed,
+  });
+  // A result line belongs to the search it came from.
+  useEffect(() => setMessage(""), [term, replacement, options, scope]);
+  const setOption = (key: keyof ReplaceOptions, on: boolean) => {
+    store(key === "caseSensitive" ? "replace.case" : "replace.whole", on);
+    setOptions((o) => ({ ...o, [key]: on }));
+  };
+  const run = (work: () => Promise<string>) =>
+    void work()
+      .then(setMessage)
+      .catch((e) => r.setError(String(e)))
+      .finally(() => setConfirm(false));
+
+  const undoable = r.latest?.replace && !r.latest.replace.undone && r.latest;
+  const { found, total, chosen, chosenChapters, left } = r;
   return (
     <div className="replace-panel">
       <div className="replace-fields">
@@ -341,7 +430,7 @@ export function ReplacePanel({
             {plural(undoable.replace!.count, "match", "matches")},{" "}
             {when(undoable.created)}.
           </span>
-          <button onClick={() => void undo()} disabled={busy}>
+          <button onClick={() => run(() => r.undo())} disabled={r.busy}>
             Undo
           </button>
         </p>
@@ -351,7 +440,7 @@ export function ReplacePanel({
           {message}
         </p>
       )}
-      {error && <p role="alert">{error}</p>}
+      {r.error && <p role="alert">{r.error}</p>}
       {found && term.trim() && (
         <>
           <div className="replace-summary">
@@ -367,24 +456,12 @@ export function ReplacePanel({
             </span>
             {total > 0 && (
               <>
-                <button
-                  onClick={() =>
-                    setLeft(
-                      left.size
-                        ? new Set()
-                        : new Set(
-                            found.flatMap((c) =>
-                              c.matches.map((_, i) => c.id + ":" + i),
-                            ),
-                          ),
-                    )
-                  }
-                >
+                <button onClick={r.toggleAll}>
                   {left.size ? "Include all" : "Leave all out"}
                 </button>
                 <button
                   className="primary"
-                  disabled={!chosen || busy}
+                  disabled={!chosen || r.busy}
                   onClick={() => setConfirm(true)}
                 >
                   Replace {chosen ? chosen.toLocaleString() : ""}
@@ -392,37 +469,12 @@ export function ReplacePanel({
               </>
             )}
           </div>
-          {found.map((c) => (
-            <section key={c.id} className="match-group">
-              <h3>
-                {chapterTitle(c.path)} <small>{c.path}</small>
-              </h3>
-              <ul>
-                {c.matches.map((m, i) => {
-                  const key = c.id + ":" + i;
-                  return (
-                    <li key={key}>
-                      <label className="match-row">
-                        <input
-                          type="checkbox"
-                          checked={!left.has(key)}
-                          onChange={(e) => toggle(key, e.target.checked)}
-                        />
-                        <span>
-                          {m.before}
-                          <del>{m.match}</del>
-                          {!left.has(key) && replacement && (
-                            <ins>{replacement}</ins>
-                          )}
-                          {m.after}
-                        </span>
-                      </label>
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-          ))}
+          <MatchList
+            found={found}
+            left={left}
+            toggle={r.toggle}
+            replacement={replacement}
+          />
         </>
       )}
       {confirm && (
@@ -439,15 +491,15 @@ export function ReplacePanel({
             you can undo the whole replacement here.
           </p>
           <SheetFooter>
-            <button onClick={() => setConfirm(false)} disabled={busy}>
+            <button onClick={() => setConfirm(false)} disabled={r.busy}>
               Cancel
             </button>
             <button
               className="primary"
-              disabled={busy}
-              onClick={() => void apply()}
+              disabled={r.busy}
+              onClick={() => run(async () => (await r.apply()).message)}
             >
-              {busy ? "Replacing…" : "Replace"}
+              {r.busy ? "Replacing…" : "Replace"}
             </button>
           </SheetFooter>
         </Sheet>

@@ -425,7 +425,7 @@
       await wait(
         () =>
           names().join() ===
-          "Outline,Export,Part One,Alpha.md,Beta.md,Gamma.md",
+          "Outline,Story bible,Export,Part One,Alpha.md,Beta.md,Gamma.md",
         "default sidebar order",
       );
       // Drag Beta above Alpha with the mouse.
@@ -454,7 +454,7 @@
       await wait(
         () =>
           names().join() ===
-          "Outline,Export,Part One,Beta.md,Alpha.md,Gamma.md",
+          "Outline,Story bible,Export,Part One,Beta.md,Alpha.md,Gamma.md",
         "dragged order",
       );
       // Move Gamma above Part One from the keyboard.
@@ -470,7 +470,7 @@
       await wait(
         () =>
           names().join() ===
-          "Outline,Export,Gamma.md,Part One,Beta.md,Alpha.md",
+          "Outline,Story bible,Export,Gamma.md,Part One,Beta.md,Alpha.md",
         "keyboard order",
       );
       await click("Outline", document.querySelector(".sidebar"));
@@ -1170,6 +1170,246 @@
           "undone",
         );
         await wait(() => !panel().querySelector(".replace-last"), "undo used");
+      }
+      await delay(1000);
+      await emit("passed");
+      return;
+    }
+    if (window.journeyPhase.startsWith("bible")) {
+      const reopen = window.journeyPhase === "bible-reopen";
+      const gull = () =>
+        editor()?.querySelector('a[href="sonder:entity/ent-gull"]');
+      const title = () => sheet()?.querySelector("h2")?.textContent;
+      const sheetText = () => sheet()?.textContent ?? "";
+      const openBible = async () => {
+        if (innerWidth < 640) await click("Files");
+        await click("Story bible");
+        await wait(
+          () => document.querySelector(".bible .entity-row"),
+          "story bible list",
+        );
+      };
+      const row = (name) =>
+        Array.from(document.querySelectorAll(".entity-row")).find((r) =>
+          r.textContent.startsWith(name),
+        );
+      await click("Novel");
+      await wait(
+        () =>
+          editor()?.textContent.startsWith(
+            reopen ? "Ann Marlow climbed" : "Ann Hale climbed",
+          ),
+        "Storm opens first",
+      );
+      if (!reopen) {
+        const ed = editor();
+        ed.focus();
+        await delay(150);
+        const range = document.createRange();
+        range.selectNodeContents(ed.querySelector("p"));
+        range.collapse(false);
+        getSelection().removeAllRanges();
+        getSelection().addRange(range);
+        document.execCommand("insertText", false, " Later @gu");
+        const menu = await wait(
+          () => document.querySelector(".mention-menu"),
+          "@ suggests entries",
+        );
+        if (!menu.textContent.includes("Gull Point"))
+          throw Error("menu: " + menu.textContent);
+        await shot("bible-menu-light", "light");
+        ed.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+        );
+        await wait(
+          () => gull()?.textContent === "Gull Point",
+          "Enter inserts a mention",
+        );
+        await wait(() => !document.querySelector(".mention-menu"), "menu closes");
+        document.execCommand("insertText", false, "and @Nobody.");
+        await delay(300);
+        if (document.querySelector(".mention-menu"))
+          throw Error("an unknown name offered entries");
+        await wait(
+          () =>
+            ed
+              .querySelector("p")
+              .textContent.endsWith("Later Gull Point and @Nobody."),
+          "unknown @text stays plain",
+        );
+        gull().dispatchEvent(
+          new PointerEvent("pointerover", {
+            pointerType: "mouse",
+            bubbles: true,
+          }),
+        );
+        await wait(
+          () =>
+            document
+              .querySelector(".mention-card")
+              ?.textContent.includes("Where the lighthouse stands."),
+          "hover card",
+        );
+        await shot("bible-card-dark", "dark");
+        gull().dispatchEvent(
+          new PointerEvent("pointerdown", {
+            pointerType: "mouse",
+            bubbles: true,
+          }),
+        );
+        gull().click();
+        await wait(() => title() === "Gull Point", "click opens the entry");
+        await wait(
+          () =>
+            sheetText().includes(
+              "3 mentions in 2 chapters. First in Storm, last in Arrival.",
+            ),
+          "appearances",
+        );
+        await shot("bible-entry-light", "light");
+        await click("Close", sheet());
+        await wait(() => !sheet(), "entry closes");
+        await openBible();
+        await wait(
+          () => row("Ann Hale")?.textContent.includes("2 mentions in 2 chapters"),
+          "mention counts in the list",
+        );
+        await shot("bible-list-light", "light");
+        await shot("bible-list-dark", "dark");
+        await click("New entry");
+        await input("[role=dialog] input", "Mara Quill");
+        const fields = () => Array.from(sheet().querySelectorAll("label"));
+        const field = (label) =>
+          fields()
+            .find((l) => l.textContent.trim().startsWith(label))
+            .querySelector("input, select, textarea");
+        const set = (label, value) => {
+          const e = field(label);
+          const proto =
+            e.tagName === "TEXTAREA"
+              ? HTMLTextAreaElement.prototype
+              : e.tagName === "SELECT"
+                ? HTMLSelectElement.prototype
+                : HTMLInputElement.prototype;
+          Object.getOwnPropertyDescriptor(proto, "value").set.call(e, value);
+          e.dispatchEvent(new Event("input", { bubbles: true }));
+          e.dispatchEvent(new Event("change", { bubbles: true }));
+        };
+        set("Summary", "Ann's rival.");
+        set("Notes", "Runs the ferry.");
+        await shot("bible-new-dark", "dark");
+        await click("Create entry", sheet());
+        await wait(
+          () =>
+            title() === "Mara Quill" &&
+            sheetText().includes("Not mentioned in any chapter yet."),
+          "new entry page",
+        );
+        await click("Close", sheet());
+        await wait(() => row("Mara Quill"), "new entry listed");
+        row("Ann Hale").click();
+        await wait(() => title() === "Ann Hale", "Ann's entry");
+        await click("Rename", sheet());
+        await input("[role=dialog] input", "Ann Marlow");
+        await wait(
+          () =>
+            sheetText().includes("“Ann Hale” appears 1 time in 1 chapter."),
+          "rename preview",
+        );
+        await shot("bible-rename-dark", "dark");
+        await click("Rename and replace 1", sheet());
+        await wait(
+          () =>
+            sheetText().includes(
+              "Renamed Ann Hale to Ann Marlow. Updated 1 mention in 1 chapter.",
+            ),
+          "renamed",
+        );
+        await wait(() => title() === "Ann Marlow", "sheet shows the new name");
+        await click("Close", sheet());
+        await wait(() => row("Ann Marlow"), "list shows the new name");
+        if (innerWidth < 640) await click("Files");
+        await click("Outline");
+        await click("Edit details for Storm");
+        await input('[role=dialog] input[list="pov-options"]', "Ann Marlow");
+        await click("Save", sheet());
+        await wait(() => !sheet(), "details saved");
+        await wait(
+          () =>
+            Array.from(document.querySelectorAll(".outline-row")).some((r) =>
+              r.textContent.includes("POV Ann Marlow"),
+            ),
+          "outline shows the POV entry",
+        );
+      } else {
+        await wait(
+          () => gull()?.textContent === "Gull Point",
+          "the mention survived a relaunch",
+        );
+        const link = gull();
+        link.dispatchEvent(
+          new PointerEvent("pointerdown", {
+            pointerType: "touch",
+            bubbles: true,
+            clientX: 10,
+            clientY: 10,
+          }),
+        );
+        await delay(700);
+        link.dispatchEvent(
+          new PointerEvent("pointerup", {
+            pointerType: "touch",
+            bubbles: true,
+          }),
+        );
+        await wait(
+          () => document.querySelector('.mention-card[data-touch="true"]'),
+          "long press shows the card",
+        );
+        await shot("bible-card-phone-dark", "dark");
+        await click("Open entry");
+        await wait(() => title() === "Gull Point", "card opens the entry");
+        await click("Close", sheet());
+        await wait(() => !sheet(), "entry closes");
+        await openBible();
+        await shot("bible-list-phone-light", "light");
+        row("Ann Marlow").click();
+        await wait(
+          () =>
+            sheetText().includes("also Ann") &&
+            sheetText().includes("Point of view in Storm."),
+          "Ann's entry after relaunch",
+        );
+        await shot("bible-entry-phone-dark", "dark");
+        await click("Close", sheet());
+        await wait(() => !sheet(), "Ann closes");
+        row("Gull Point").click();
+        await wait(() => title() === "Gull Point", "Gull Point entry");
+        await click("Rename", sheet());
+        await input("[role=dialog] input", "Gull Head");
+        await wait(
+          () =>
+            sheetText().includes("“Gull Point” appears 3 times in 2 chapters."),
+          "rename preview counts the linked mention too",
+        );
+        await shot("bible-rename-phone-light", "light");
+        await click("Rename and replace 3", sheet());
+        await wait(
+          () =>
+            sheetText().includes(
+              "Renamed Gull Point to Gull Head. Updated 3 mentions in 2 chapters.",
+            ),
+          "renamed",
+        );
+        await click("Undo", sheet());
+        await wait(
+          () =>
+            sheetText().includes(
+              "Renamed back to Gull Point. Put back 2 chapters as they were.",
+            ),
+          "rename undone",
+        );
+        await wait(() => title() === "Gull Point", "old name back");
       }
       await delay(1000);
       await emit("passed");
