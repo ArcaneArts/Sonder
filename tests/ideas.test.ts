@@ -27,7 +27,12 @@ const harbour: Idea = {
   tags: ["harbour", "Ann"],
   text: "The lighthouse keeper never learned to swim.\n\nShe hides it from Ann.",
 };
-const storm: Idea = { id: "b2", at: at(21, 40), tags: [], text: "A storm in chapter 3." };
+const storm: Idea = {
+  id: "b2",
+  at: at(21, 40),
+  tags: [],
+  text: "A storm in chapter 3.",
+};
 
 test("ideas are Markdown sections with the time in the heading and an id comment", () => {
   const file = addIdea(addIdea("", harbour), storm);
@@ -78,14 +83,26 @@ test("text written above the ideas, and a body line that looks like tags, surviv
 });
 
 test("tags split on commas, lose a leading #, and skip repeats", () => {
-  assert.deepEqual(parseTags(" #plot, Ann,ann , ,##rain"), ["plot", "Ann", "rain"]);
+  assert.deepEqual(parseTags(" #plot, Ann,ann , ,##rain"), [
+    "plot",
+    "Ann",
+    "rain",
+  ]);
 });
 
 test("newest first, and a title from the first line", () => {
-  assert.deepEqual(newestFirst([harbour, storm]).map((i) => i.id), ["b2", "a1"]);
-  assert.equal(ideaTitle(harbour.text), "The lighthouse keeper never learned to swim");
+  assert.deepEqual(
+    newestFirst([harbour, storm]).map((i) => i.id),
+    ["b2", "a1"],
+  );
   assert.equal(
-    ideaTitle("What if the whole village had agreed to forget the night of the fire"),
+    ideaTitle(harbour.text),
+    "The lighthouse keeper never learned to swim",
+  );
+  assert.equal(
+    ideaTitle(
+      "What if the whole village had agreed to forget the night of the fire",
+    ),
     "What if the whole village had agreed to forget",
   );
   assert.equal(ideaTitle("a/b: c"), "a-b- c");
@@ -123,5 +140,8 @@ test("notes are outside the book, like the story bible", () => {
     { path: "Notes/Lighthouse.md", folder: false, id: "2" },
     { path: "Story bible/Ann.md", folder: false, id: "3" },
   ];
-  assert.deepEqual(readingOrder(items).map((i) => i.id), ["1"]);
+  assert.deepEqual(
+    readingOrder(items).map((i) => i.id),
+    ["1"],
+  );
 });

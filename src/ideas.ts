@@ -69,8 +69,7 @@ export function parseTags(value: string) {
 
 export function parseInbox(source: string): Inbox {
   const lines = source.replace(/\r\n?/g, "\n").split("\n");
-  const starts: { line: number; marker: number; id: string; at: string }[] =
-    [];
+  const starts: { line: number; marker: number; id: string; at: string }[] = [];
   lines.forEach((line, i) => {
     const m = marker.exec(line);
     if (!m) return;
@@ -170,9 +169,7 @@ export function appendToChapter(body: string, idea: Idea) {
 }
 
 export const marginNote = (idea: Idea) =>
-  "From an idea written " +
-  stamp(idea).replace(" · ", ", tagged ") +
-  ".";
+  "From an idea written " + stamp(idea).replace(" · ", ", tagged ") + ".";
 
 // Whether a destination already holds the idea, so filing it again after a retry adds nothing.
 export function holds(body: string, idea: Idea) {

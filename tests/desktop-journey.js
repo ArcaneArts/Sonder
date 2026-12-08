@@ -1195,15 +1195,13 @@
         await input("textarea[aria-label=Idea]", idea);
         await input("input[aria-label=Tags]", tags);
         if (shortcut)
-          document
-            .querySelector("textarea[aria-label=Idea]")
-            .dispatchEvent(
-              new KeyboardEvent("keydown", {
-                key: "Enter",
-                metaKey: true,
-                bubbles: true,
-              }),
-            );
+          document.querySelector("textarea[aria-label=Idea]").dispatchEvent(
+            new KeyboardEvent("keydown", {
+              key: "Enter",
+              metaKey: true,
+              bubbles: true,
+            }),
+          );
         else await click("Save idea");
         await wait(() => rows().includes(idea), "saved " + idea);
       };
@@ -1249,8 +1247,8 @@
         await input("input[type=search]", "lighthouse");
         const result = await wait(
           () =>
-            Array.from(document.querySelectorAll(".results button")).find(
-              (b) => b.querySelector("small")?.textContent.startsWith("Ideas / "),
+            Array.from(document.querySelectorAll(".results button")).find((b) =>
+              b.querySelector("small")?.textContent.startsWith("Ideas / "),
             ),
           "idea search result",
         );
@@ -1300,16 +1298,14 @@
         await shot("ideas-filed-light", "light");
         await click("Open");
         await wait(
-          () =>
-            editor()?.textContent.includes("A bell rings under the water."),
+          () => editor()?.textContent.includes("A bell rings under the water."),
           "idea at the end of Storm",
         );
         await click("Passage notes");
         await wait(
           () =>
-            document.body.innerText.includes(
-              "From an idea written",
-            ) && document.body.innerText.includes("#idea"),
+            document.body.innerText.includes("From an idea written") &&
+            document.body.innerText.includes("#idea"),
           "margin note with the idea's time",
         );
         await shot("ideas-note-light", "light");
@@ -1327,7 +1323,10 @@
         await shot("ideas-file-phone-light", "light");
         await click("Back", sheet());
         await click("Delete", sheet());
-        await wait(() => !sheet() && notice().includes("Idea deleted."), "deleted");
+        await wait(
+          () => !sheet() && notice().includes("Idea deleted."),
+          "deleted",
+        );
         if (rows().length) throw Error("deleted idea still listed");
         await click("Undo");
         await wait(() => rows().length === 1, "undo delete");
@@ -1338,8 +1337,7 @@
         if (innerWidth < 640) await click("Files");
         await click("Outline");
         await wait(
-          () =>
-            document.body.textContent.includes("From an idea written"),
+          () => document.body.textContent.includes("From an idea written"),
           "outline shows the idea's time",
         );
       }
@@ -1391,7 +1389,9 @@
         await wait(() => metric("Words counted") === "60", "one chapter");
         await wait(
           () =>
-            text().includes("Below grade 1. Reading ease about 115 (very easy)."),
+            text().includes(
+              "Below grade 1. Reading ease about 115 (very easy).",
+            ),
           "chapter readability",
         );
         await shot("prose-chapter-light", "light");
@@ -1453,7 +1453,10 @@
           () => gull()?.textContent === "Gull Point",
           "Enter inserts a mention",
         );
-        await wait(() => !document.querySelector(".mention-menu"), "menu closes");
+        await wait(
+          () => !document.querySelector(".mention-menu"),
+          "menu closes",
+        );
         document.execCommand("insertText", false, "and @Nobody.");
         await delay(300);
         if (document.querySelector(".mention-menu"))
@@ -1499,7 +1502,8 @@
         await wait(() => !sheet(), "entry closes");
         await openBible();
         await wait(
-          () => row("Ann Hale")?.textContent.includes("2 mentions in 2 chapters"),
+          () =>
+            row("Ann Hale")?.textContent.includes("2 mentions in 2 chapters"),
           "mention counts in the list",
         );
         await shot("bible-list-light", "light");
@@ -1540,8 +1544,7 @@
         await click("Rename", sheet());
         await input("[role=dialog] input", "Ann Marlow");
         await wait(
-          () =>
-            sheetText().includes("“Ann Hale” appears 1 time in 1 chapter."),
+          () => sheetText().includes("“Ann Hale” appears 1 time in 1 chapter."),
           "rename preview",
         );
         await shot("bible-rename-dark", "dark");

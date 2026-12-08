@@ -22,7 +22,11 @@ import { readingOrder } from "./chapters";
 import { chapterTitle, type Item, type Project } from "./projects";
 import type { Draft } from "./drafts";
 
-type Notice = { message: string; undo?: () => Promise<void>; open?: () => void };
+type Notice = {
+  message: string;
+  undo?: () => Promise<void>;
+  open?: () => void;
+};
 
 const remembered = (key: string) => {
   try {
@@ -84,7 +88,8 @@ export function IdeasView({
     const seen = new Map<string, string>();
     for (const i of ideas ?? [])
       for (const t of i.tags)
-        if (!seen.has(t.toLocaleLowerCase())) seen.set(t.toLocaleLowerCase(), t);
+        if (!seen.has(t.toLocaleLowerCase()))
+          seen.set(t.toLocaleLowerCase(), t);
     return [...seen.values()].sort((a, b) => a.localeCompare(b));
   }, [ideas]);
   const shown = newestFirst(ideas ?? []).filter(
@@ -234,7 +239,8 @@ export function IdeasView({
               <span className="idea-text">{i.text}</span>
               <small>
                 {when(i.at)}
-                {i.tags.length > 0 && " · " + i.tags.map((t) => "#" + t).join(" ")}
+                {i.tags.length > 0 &&
+                  " · " + i.tags.map((t) => "#" + t).join(" ")}
               </small>
             </span>
           </button>
@@ -287,10 +293,14 @@ function IdeaSheet({
   const [filing, setFiling] = useState(false);
   const [root, setRoot] = useState(() => {
     const last = remembered("ideas.project");
-    return projects.some((p) => p.root === last) ? last : (projects[0]?.root ?? "");
+    return projects.some((p) => p.root === last)
+      ? last
+      : (projects[0]?.root ?? "");
   });
   const [kind, setKind] = useState<Kind>(
-    () => (destinations.find(([k]) => k === remembered("ideas.kind"))?.[0] ?? "chapter"),
+    () =>
+      destinations.find(([k]) => k === remembered("ideas.kind"))?.[0] ??
+      "chapter",
   );
   const [title, setTitle] = useState(() => ideaTitle(idea.text));
   const [target, setTarget] = useState("");
@@ -319,7 +329,9 @@ function IdeaSheet({
       : kind === "entity"
         ? (entities ?? []).map((e) => [e.id, e.name] as const)
         : [];
-  const pick = options.some(([id]) => id === target) ? target : (options[0]?.[0] ?? "");
+  const pick = options.some(([id]) => id === target)
+    ? target
+    : (options[0]?.[0] ?? "");
 
   async function submit() {
     if (!project || busy) return;
@@ -346,7 +358,8 @@ function IdeaSheet({
         <div className="idea-page">
           <small>
             {when(idea.at)}
-            {idea.tags.length > 0 && " · " + idea.tags.map((t) => "#" + t).join(" ")}
+            {idea.tags.length > 0 &&
+              " · " + idea.tags.map((t) => "#" + t).join(" ")}
           </small>
           <p>{idea.text}</p>
         </div>
@@ -374,7 +387,9 @@ function IdeaSheet({
           </button>
         </SheetFooter>
         {!projects.length && (
-          <p className="setting-help">Create a project first to file ideas in it.</p>
+          <p className="setting-help">
+            Create a project first to file ideas in it.
+          </p>
         )}
       </Sheet>
     );
@@ -426,7 +441,11 @@ function IdeaSheet({
         {(kind === "chapter" || kind === "note") && (
           <label>
             Title
-            <input required value={title} onChange={(e) => setTitle(e.target.value)} />
+            <input
+              required
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+            />
           </label>
         )}
         {(kind === "append" || kind === "entity") &&

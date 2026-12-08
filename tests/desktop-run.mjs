@@ -795,22 +795,35 @@ try {
     /^\*\d{1,2} [A-Z][a-z]+ \d{4}, \d\d:\d\d\*\n\nGulls follow the ferry out\.\n$/,
   );
   // The story bible entry gains a dated paragraph and keeps its front matter.
-  const ann = await readFile(join(ideasProject, "Story bible/Ann.md"), "utf8");
-  assert.ok(ann.startsWith("---\nid: ent-ann\ntype: Character\nname: Ann\n---\n\nTall, grey eyes.\n\n*"));
-  assert.ok(ann.endsWith(" · Ann*\n\nAnn keeps a ledger of storms.\n"), ann);
+  const annEntry = await readFile(
+    join(ideasProject, "Story bible/Ann.md"),
+    "utf8",
+  );
+  assert.ok(
+    annEntry.startsWith(
+      "---\nid: ent-ann\ntype: Character\nname: Ann\n---\n\nTall, grey eyes.\n\n*",
+    ),
+  );
+  assert.ok(
+    annEntry.endsWith(" · Ann*\n\nAnn keeps a ledger of storms.\n"),
+    annEntry,
+  );
   // The chapter gains the idea at its end and a margin note with the time.
   assert.equal(
     await readFile(join(ideasProject, "Storm.md"), "utf8"),
     "It rained all night.\n\nA bell rings under the water.",
   );
-  const stormNotes = JSON.parse(
-    await readFile(join(ideasProject, ".sonder/notes", ideaIds[0] + ".json"), "utf8"),
+  const ideaStormNotes = JSON.parse(
+    await readFile(
+      join(ideasProject, ".sonder/notes", ideaIds[0] + ".json"),
+      "utf8",
+    ),
   );
-  const ideaNote = stormNotes.find((n) => n.tag === "idea");
+  const ideaNote = ideaStormNotes.find((n) => n.tag === "idea");
   assert.equal(ideaNote.quote, "A bell rings under the water.");
   assert.match(ideaNote.text, /^From an idea written .+, tagged harbour\.$/);
   assert.ok(ideaNote.id.startsWith("idea-"));
-  assert.equal(stormNotes.length, 1);
+  assert.equal(ideaStormNotes.length, 1);
   assert.equal(
     await readFile(join(ideasProject, "Arrival.md"), "utf8"),
     "The ferry came in.",

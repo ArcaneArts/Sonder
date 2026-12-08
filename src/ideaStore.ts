@@ -1,4 +1,12 @@
-import { entries, filename, library, mkdir, read, saveChapter, write } from "./files";
+import {
+  entries,
+  filename,
+  library,
+  mkdir,
+  read,
+  saveChapter,
+  write,
+} from "./files";
 import {
   addIdea,
   appendDated,
@@ -70,7 +78,13 @@ export type Destination =
   | { kind: "entity"; id: string };
 
 // A new file for the idea. If a retry finds the file already holding the idea, it is reused.
-async function newFile(p: Project, folder: string, title: string, body: string, idea: Idea) {
+async function newFile(
+  p: Project,
+  folder: string,
+  title: string,
+  body: string,
+  idea: Idea,
+) {
   const name = filename(title).replace(/\.(md|markdown|txt)$/i, "") + ".md";
   const path = folder ? folder + "/" + name : name;
   const dir = folder ? location(p, folder) : p.root;
@@ -104,17 +118,39 @@ export async function fileIdea(
   let message: string;
   let item: Item | undefined;
   if (to.kind === "chapter") {
-    ({ project, item } = await newFile(p, "", to.title, idea.text.trim() + "\n", idea));
+    ({ project, item } = await newFile(
+      p,
+      "",
+      to.title,
+      idea.text.trim() + "\n",
+      idea,
+    ));
     if (!project.meta.outline[item.id]?.captured)
       project = await saveChapterMeta(project, item.id, {
         ...project.meta.outline[item.id],
         status: project.meta.outline[item.id]?.status ?? "Idea",
         captured: idea.at,
       });
-    message = "Filed in " + p.meta.name + " as the chapter “" + chapterTitle(item.path) + "”.";
+    message =
+      "Filed in " +
+      p.meta.name +
+      " as the chapter “" +
+      chapterTitle(item.path) +
+      "”.";
   } else if (to.kind === "note") {
-    ({ project, item } = await newFile(p, notesFolder, to.title, noteFromIdea(idea), idea));
-    message = "Filed in " + p.meta.name + " as the note “" + chapterTitle(item.path) + "”.";
+    ({ project, item } = await newFile(
+      p,
+      notesFolder,
+      to.title,
+      noteFromIdea(idea),
+      idea,
+    ));
+    message =
+      "Filed in " +
+      p.meta.name +
+      " as the note “" +
+      chapterTitle(item.path) +
+      "”.";
   } else if (to.kind === "append") {
     const draft = await draftFor(p, to.id);
     if (!draft) throw Error("That chapter is no longer in the project.");
@@ -126,7 +162,13 @@ export async function fileIdea(
       const notes = draft.notes.filter((n) => n.id !== id);
       if (span)
         notes.push({
-          ...anchor(manuscriptText(body), span.from, span.to, marginNote(idea), "idea"),
+          ...anchor(
+            manuscriptText(body),
+            span.from,
+            span.to,
+            marginNote(idea),
+            "idea",
+          ),
           id,
         });
       draft.edit(body, notes, null);
@@ -134,15 +176,26 @@ export async function fileIdea(
     await draft.flush();
     project = draft.project;
     item = draft.item;
-    message = "Added to the end of “" + chapterTitle(item.path) + "” in " + p.meta.name + ".";
+    message =
+      "Added to the end of “" +
+      chapterTitle(item.path) +
+      "” in " +
+      p.meta.name +
+      ".";
   } else {
     const entity = (await loadEntities(p)).find((e) => e.id === to.id);
-    if (!entity) throw Error("That story bible entry is no longer in the project.");
+    if (!entity)
+      throw Error("That story bible entry is no longer in the project.");
     if (!holds(entity.body, idea))
       project = (
-        await saveEntity(p, { ...entity, body: appendDated(entity.body, idea) }, entity.source)
+        await saveEntity(
+          p,
+          { ...entity, body: appendDated(entity.body, idea) },
+          entity.source,
+        )
       ).project;
-    message = "Added to " + entity.name + " in the story bible of " + p.meta.name + ".";
+    message =
+      "Added to " + entity.name + " in the story bible of " + p.meta.name + ".";
   }
   await deleteIdea(idea.id);
   return { project, message, item };
