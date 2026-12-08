@@ -1,3 +1,4 @@
+import { ProseSection } from "./ProseView";
 import { SheetFooter } from "./ScrollMaterial";
 import { useEffect, useMemo, useState } from "react";
 import { Activity as Pulse, ArrowUpRight, X } from "lucide-react";
@@ -494,6 +495,7 @@ export function Stats({
           </div>
         </>
       )}
+      <ProseSection projects={projects} />
       <button className="metric-help" onClick={() => setDetails(true)}>
         How statistics are counted
       </button>

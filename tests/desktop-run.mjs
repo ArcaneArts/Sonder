@@ -18,7 +18,8 @@ const sandbox = await mkdtemp(join(tmpdir(), "sonder-journey-"));
 let copy;
 function run(library, phase, width = 1200, extra = {}) {
   execFileSync("src-tauri/target/debug/examples/desktop_journey", [], {
-    timeout: 90000,
+    // Each step fails by itself within seconds; this only stops a window that never reports back.
+    timeout: Number(process.env.SONDER_PHASE_TIMEOUT) || 90000,
     stdio: "inherit",
     env: {
       ...process.env,
@@ -672,7 +673,10 @@ try {
     await readFile(join(bibleProject, "Arrival.md"), "utf8"),
     bibleArrivalText,
   );
-  assert.equal(await readFile(join(bibleDir, "Gull Point.md"), "utf8"), gullText);
+  assert.equal(
+    await readFile(join(bibleDir, "Gull Point.md"), "utf8"),
+    gullText,
+  );
   assert.deepEqual((await readdir(bibleDir)).sort(), [
     "Ann Marlow.md",
     "Gull Point.md",
@@ -683,6 +687,49 @@ try {
   assert.equal(gullRename.replace.count, 3);
   assert.ok(gullRename.replace.undone > 0);
   assert.equal(snaps.length, 3);
+  // Prose statistics: counted in a worker, filtered by project and chapter, never written into chapters.
+  const proseLibrary = join(sandbox, "prose");
+  const proseProject = join(proseLibrary, "Novel");
+  await mkdir(join(proseProject, ".sonder"), { recursive: true });
+  await mkdir(join(proseProject, "Story bible"));
+  const proseStorm = [
+    "Ann walked slowly to the harbour. The harbour lights came on.",
+    "“We should go,” Ann said quietly. “Now!”",
+    "He shrugged. “Fine.”",
+    "Mr. Hale took a deep breath at the harbour and took a deep breath again.",
+  ].join("\n\n");
+  const proseArrival = Array(10).fill("The cat sat on the mat.").join(" ");
+  await writeFile(join(proseProject, "Storm.md"), proseStorm);
+  await writeFile(join(proseProject, "Arrival.md"), proseArrival);
+  await writeFile(
+    join(proseProject, "Story bible", "Ann.md"),
+    "---\nid: ent-ann\ntype: Character\nname: Ann\n---\n",
+  );
+  const proseIds = [
+    "00000000-0000-4000-8000-0000000000d1",
+    "00000000-0000-4000-8000-0000000000d2",
+  ];
+  await writeFile(
+    join(proseProject, ".sonder/project.json"),
+    JSON.stringify({
+      version: 1,
+      id: "00000000-0000-4000-8000-0000000000d0",
+      name: "Novel",
+      files: { "Storm.md": proseIds[0], "Arrival.md": proseIds[1] },
+      order: { "": proseIds },
+    }),
+  );
+  run(proseLibrary, "prose");
+  run(proseLibrary, "prose-reopen", 390);
+  assert.equal(
+    await readFile(join(proseProject, "Storm.md"), "utf8"),
+    proseStorm,
+  );
+  assert.equal(
+    await readFile(join(proseProject, "Arrival.md"), "utf8"),
+    proseArrival,
+    "prose statistics never change the manuscript",
+  );
   const materialLibrary = join(sandbox, "material");
   await mkdir(materialLibrary);
   run(materialLibrary, "material", 390);

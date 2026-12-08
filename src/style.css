@@ -2145,3 +2145,94 @@ blockquote {
 .dialog .match-row {
   margin: 0;
 }
+
+/* Prose statistics */
+.prose-section {
+  margin-top: 40px;
+}
+.prose-section > .setting-help {
+  max-width: 62ch;
+}
+.prose-section .metrics {
+  margin: 24px 0;
+}
+.prose-section h3 {
+  margin: 0 0 14px;
+  font-size: 17px;
+}
+.prose-section article p {
+  margin: 12px 0 8px;
+}
+.prose-section article small {
+  display: block;
+  color: var(--muted);
+  line-height: 1.45;
+}
+.prose-bars,
+.prose-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.prose-bars li {
+  display: grid;
+  grid-template-columns: minmax(78px, auto) 1fr minmax(72px, auto);
+  align-items: center;
+  gap: 10px;
+}
+.prose-bars li > span:last-child {
+  text-align: right;
+  color: var(--muted);
+}
+.prose-bars i {
+  display: block;
+  height: 10px;
+}
+.prose-bars b {
+  display: block;
+  height: 100%;
+  border-radius: 0 4px 4px 0;
+  background: var(--viz-1);
+}
+.prose-bars.speakers b {
+  background: var(--viz-2);
+}
+.prose-split {
+  height: 10px;
+  border-radius: 4px;
+  background: var(--hover);
+  overflow: hidden;
+}
+.prose-split b {
+  display: block;
+  height: 100%;
+  background: var(--viz-2);
+}
+.prose-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+.prose-list li > span:last-child {
+  flex: none;
+  color: var(--muted);
+}
+.prose-section .prose-chapters-heading {
+  margin: 28px 0 8px;
+}
+.prose-chapters button {
+  display: grid;
+  gap: 2px;
+  text-align: left;
+}
+.prose-chapters button small {
+  color: var(--muted);
+}
+.prose-chapters button[aria-current] {
+  background: var(--hover);
+}

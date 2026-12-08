@@ -1175,6 +1175,62 @@
       await emit("passed");
       return;
     }
+    if (window.journeyPhase.startsWith("prose")) {
+      const reopen = window.journeyPhase === "prose-reopen";
+      if (!reopen) localStorage.removeItem("prose.project");
+      const section = () => document.querySelector(".prose-section");
+      const metric = (label) =>
+        Array.from(section()?.querySelectorAll(".metrics > div") ?? [])
+          .find((d) => d.querySelector("small")?.textContent === label)
+          ?.querySelector("strong")?.textContent;
+      const text = () => section()?.textContent ?? "";
+      const project = () => section().querySelectorAll("select")[0];
+      await click("Stats");
+      await wait(section, "prose section");
+      if (!reopen) {
+        const novel = Array.from(project().options).find(
+          (o) => o.textContent === "Novel",
+        ).value;
+        Object.getOwnPropertyDescriptor(
+          HTMLSelectElement.prototype,
+          "value",
+        ).set.call(project(), novel);
+        project().dispatchEvent(new Event("change", { bubbles: true }));
+      }
+      // Storm (36 words) and Arrival (60 words), counted by the rules in tests/prose.test.ts.
+      await wait(() => metric("Words counted") === "96", "project totals");
+      section().scrollIntoView();
+      if (metric("Dialogue") !== "5% of words")
+        throw Error("dialogue: " + metric("Dialogue"));
+      await wait(
+        () =>
+          text().includes("Ann4 words · 80%") &&
+          text().includes("took a deep breath2 times") &&
+          text().includes("20% of dialogue isn’t credited to anyone."),
+        "dialogue credited to Ann and repeated phrases",
+      );
+      if (!reopen) {
+        await shot("prose-project-light", "light");
+        await shot("prose-project-dark", "dark");
+        const arrival = Array.from(
+          section().querySelectorAll(".prose-chapters button"),
+        ).find((b) => b.textContent.startsWith("Arrival"));
+        arrival.click();
+        await wait(() => metric("Words counted") === "60", "one chapter");
+        await wait(
+          () =>
+            text().includes("Below grade 1. Reading ease about 115 (very easy)."),
+          "chapter readability",
+        );
+        await shot("prose-chapter-light", "light");
+      } else {
+        await shot("prose-phone-dark", "dark");
+        await shot("prose-phone-light", "light");
+      }
+      await delay(500);
+      await emit("passed");
+      return;
+    }
     if (window.journeyPhase.startsWith("bible")) {
       const reopen = window.journeyPhase === "bible-reopen";
       const gull = () =>
