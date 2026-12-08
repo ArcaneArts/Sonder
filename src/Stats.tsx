@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Activity as Pulse, ArrowUpRight, X } from "lucide-react";
 import { Sheet } from "./Dialog";
 import { history } from "./drafts";
-import { dayKey, totals, weekKey, type Activity } from "./activity";
+import { dayKey, notWritten, totals, weekKey, type Activity } from "./activity";
 import { manuscriptWords, type Project } from "./projects";
 import { GoalsSection, type Goals } from "./GoalsView";
 import { SprintsSection } from "./SprintView";
@@ -113,9 +113,7 @@ export function Stats({
   const n = totals(rows),
     total = totals([...new Map(all.map((e) => [e.id, e])).values()]),
     sessions = new Set(
-      rows
-        .filter((r) => r.kind !== "external" && r.kind !== "import")
-        .map((r) => r.session),
+      rows.filter((r) => !notWritten(r.kind)).map((r) => r.session),
     ).size;
   const daily = group(
       rows,
@@ -160,7 +158,7 @@ export function Stats({
     { time: number; active: number; typed: number; doc: string; root: string }
   >();
   for (const r of rows) {
-    if (r.kind === "import" || r.kind === "external") continue;
+    if (notWritten(r.kind)) continue;
     const summary = sessionRows.get(r.session) || {
       time: r.time,
       active: 0,

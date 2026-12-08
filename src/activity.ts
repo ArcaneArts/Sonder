@@ -15,6 +15,7 @@ export const activitySchema = z.object({
     "redo",
     "external",
     "import",
+    "restore",
   ]),
   typed: z.number(),
   added: z.number(),
@@ -192,6 +193,10 @@ export function totals(rows: Activity[]) {
     churn: n.removed ? n.revised / n.removed : 0,
   };
 }
+
+// Text that arrived without being written in Sonder: first import, outside edits and restores.
+export const notWritten = (kind: string) =>
+  kind === "import" || kind === "external" || kind === "restore";
 
 export function uniqueEvents(events: Activity[]) {
   return [...new Map(events.map((e) => [e.id, e])).values()];

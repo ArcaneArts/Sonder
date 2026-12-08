@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import { FileOutput, Pencil } from "lucide-react";
+import { Camera, FileOutput, Pencil } from "lucide-react";
+import { NameDialog } from "./Dialog";
+import { listSnapshots, snapshotProject } from "./restore";
+import type { Snapshot } from "./snapshots";
 import { Sheet } from "./Dialog";
 import { SheetFooter } from "./ScrollMaterial";
 import { useReorder } from "./Reorder";
@@ -45,6 +48,7 @@ export function Outline({
   today,
   openGoals,
   openExport,
+  flush,
 }: {
   project: Project;
   update: (p: Project) => void;
@@ -54,6 +58,7 @@ export function Outline({
   today: string;
   openGoals: () => void;
   openExport: () => void;
+  flush: () => Promise<void>;
 }) {
   const chapters = useMemo(
     () => readingOrder(p.items, p.meta.order),
@@ -61,6 +66,17 @@ export function Outline({
   );
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [editing, setEditing] = useState<Item>();
+  const [naming, setNaming] = useState(false);
+  const [latest, setLatest] = useState<Snapshot | null>();
+  useEffect(() => {
+    let live = true;
+    listSnapshots(p.root)
+      .then((all) => live && setLatest(all.find((s) => !s.automatic) ?? null))
+      .catch((e) => showError(String(e)));
+    return () => {
+      live = false;
+    };
+  }, [p.root]);
   useEffect(() => {
     let live = true;
     void (async () => {
@@ -112,11 +128,29 @@ export function Outline({
     <div className="view outline">
       <div className="view-heading">
         <h1>Outline</h1>
-        <button onClick={openExport}>
-          <FileOutput />
-          Export
-        </button>
+        <div className="view-actions">
+          <button onClick={() => setNaming(true)}>
+            <Camera />
+            Snapshot
+          </button>
+          <button onClick={openExport}>
+            <FileOutput />
+            Export
+          </button>
+        </div>
       </div>
+      {naming && (
+        <NameDialog
+          title="Snapshot the whole project"
+          label="Name"
+          action="Save snapshot"
+          close={() => setNaming(false)}
+          submit={async (name) => {
+            await flush();
+            setLatest(await snapshotProject(p, name.trim()));
+          }}
+        />
+      )}
       <section className="book-progress" aria-label="Book progress">
         <p>
           <strong>
@@ -125,6 +159,20 @@ export function Outline({
           {total === 1 ? "chapter" : "chapters"} done
           {ready && <> · {number(totalWords)} words</>}
         </p>
+        {latest !== undefined && (
+          <p className="snapshot-line">
+            {latest
+              ? "Latest snapshot: " +
+                latest.name +
+                ", " +
+                new Date(latest.created).toLocaleString(undefined, {
+                  dateStyle: "medium",
+                  timeStyle: "short",
+                }) +
+                (latest.scope === "chapter" ? " (one chapter)" : "")
+              : "No snapshots yet. A snapshot keeps a copy of every chapter to compare with or restore later."}
+          </p>
+        )}
         {ready && (
           <p className="target-line">
             {p.meta.target

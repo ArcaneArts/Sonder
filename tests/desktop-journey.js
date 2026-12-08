@@ -959,6 +959,139 @@
       await emit("passed");
       return;
     }
+    if (window.journeyPhase.startsWith("snapshot")) {
+      const reopen = window.journeyPhase === "snapshot-reopen";
+      const earlier = "The harbour lights came on.Gulls.";
+      const later = "The harbour lights came on.Gulls. A late addition.";
+      const choose = (match) => {
+        const select = sheet().querySelector(".from-row select");
+        const option = Array.from(select.options).find((o) =>
+          o.textContent.startsWith(match),
+        );
+        if (!option) throw Error("No version " + match);
+        select.value = option.value;
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+      };
+      const restoreFrom = async (match, expected) => {
+        await click("Compare edits");
+        await wait(
+          () => sheet()?.querySelector(".from-row select"),
+          "versions",
+        );
+        choose(match);
+        await delay(150);
+        await click("Restore the version chosen in From", sheet());
+        await wait(
+          () => sheet()?.textContent.includes("Restore this version?"),
+          "confirm",
+        );
+        await shot(
+          "snapshot-confirm-" + (reopen ? "phone-dark" : "light"),
+          reopen ? "dark" : "light",
+        );
+        await click("Restore", sheet());
+        await wait(
+          () => !sheet() && editor()?.textContent === expected,
+          "restored text",
+        );
+      };
+      await click("Novel");
+      if (!reopen) {
+        await wait(() => editor()?.textContent === earlier, "seeded chapter");
+        await click("Compare edits");
+        await click("Take snapshot", sheet());
+        await input("[role=dialog] input", "Before the big rewrite");
+        await click("Save snapshot", sheet());
+        await wait(
+          () =>
+            sheet()?.querySelector("[role=status]")?.textContent ===
+            "Saved snapshot “Before the big rewrite”.",
+          "named snapshot",
+        );
+        await click("Take snapshot", sheet());
+        await input("[role=dialog] input", "Before the big rewrite");
+        await click("Save snapshot", sheet());
+        await wait(
+          () => sheet()?.querySelector(".from-row select"),
+          "same snapshot again",
+        );
+        await click("Close", sheet());
+        await wait(() => !sheet(), "compare closes");
+        const ed = editor();
+        ed.focus();
+        await delay(150);
+        const last = ed.querySelectorAll("p")[1];
+        const range = document.createRange();
+        range.selectNodeContents(last);
+        range.collapse(false);
+        getSelection().removeAllRanges();
+        getSelection().addRange(range);
+        document.execCommand("insertText", false, " A late addition.");
+        await wait(() => ed.textContent === later, "typing after the snapshot");
+        const node = ed.querySelectorAll("p")[1].firstChild;
+        const at = node.textContent.indexOf("late addition");
+        const pick = document.createRange();
+        pick.setStart(node, at);
+        pick.setEnd(node, at + "late addition".length);
+        getSelection().removeAllRanges();
+        getSelection().addRange(pick);
+        document.dispatchEvent(new Event("selectionchange"));
+        await delay(150);
+        await click("Add note");
+        await input("[role=dialog] textarea", "Cut this?");
+        await click("Save highlight");
+        // Narrower windows show the notes rail as an overlay after saving a note.
+        await wait(
+          () => !sheet() || sheet().textContent.includes("Cut this?Edit note"),
+          "note saved",
+        );
+        if (sheet()) await click("Close", sheet());
+        await wait(() => !sheet(), "notes closed");
+        await click("Compare edits");
+        await wait(
+          () => sheet()?.querySelector(".from-row select"),
+          "versions listed",
+        );
+        await shot("snapshot-compare-dark", "dark");
+        await click("Close", sheet());
+        await restoreFrom("Snapshot · Before the big rewrite", earlier);
+        await wait(
+          () =>
+            document
+              .querySelector(".restore-notice")
+              ?.textContent.startsWith("Restored “Before the big rewrite”."),
+          "restore message",
+        );
+        await shot("snapshot-restored", "light");
+        await click("Dismiss", document.querySelector(".restore-notice"));
+        await wait(
+          () => !document.querySelector(".restore-notice"),
+          "notice dismissed",
+        );
+        await click("Outline", document.querySelector(".sidebar"));
+        await click("Snapshot");
+        await input("[role=dialog] input", "Draft one");
+        await click("Save snapshot", sheet());
+        await wait(
+          () =>
+            document
+              .querySelector(".snapshot-line")
+              ?.textContent.startsWith("Latest snapshot: Draft one, "),
+          "project snapshot",
+        );
+        await shot("snapshot-outline-light", "light");
+      } else {
+        await wait(
+          () => editor()?.textContent === earlier,
+          "restore kept after relaunch",
+        );
+        // Undo the restore from the automatic snapshot it took.
+        await restoreFrom("Before restoring “Before the big rewrite”", later);
+      }
+      await delay(1000);
+      await emit("passed");
+      return;
+    }
     if (window.journeyPhase.startsWith("export")) {
       const reopen = window.journeyPhase === "export-reopen";
       if (!reopen)

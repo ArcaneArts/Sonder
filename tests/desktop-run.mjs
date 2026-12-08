@@ -342,6 +342,121 @@ try {
     await readFile(join(exports, "Novel.md"), "utf8"),
     '---\ntitle: "Novel"\nauthor: "Mara Quinn"\n---\n\n# Chapter One: Harbour\n\nBoats.\n',
   );
+  const snapLibrary = join(sandbox, "snapshots");
+  const snapProject = join(snapLibrary, "Novel");
+  await mkdir(join(snapProject, ".sonder/notes"), { recursive: true });
+  const shoreId = "00000000-0000-4000-8000-0000000000a1";
+  await writeFile(
+    join(snapProject, ".sonder/project.json"),
+    JSON.stringify({
+      version: 1,
+      id: "00000000-0000-4000-8000-0000000000a0",
+      name: "Novel",
+      files: { "Shore.md": shoreId },
+    }),
+  );
+  const earlier = "The harbour lights came on.\n\nGulls.";
+  await writeFile(join(snapProject, "Shore.md"), earlier);
+  await writeFile(
+    join(snapProject, ".sonder/notes", shoreId + ".json"),
+    JSON.stringify([
+      {
+        id: "note-a",
+        from: 4,
+        to: 18,
+        quote: "harbour lights",
+        before: "The ",
+        after: " came on.\nGulls.",
+        text: "Keep the lights",
+        tag: "motif",
+        detached: false,
+      },
+    ]),
+  );
+  const readNotes = async () =>
+    JSON.parse(
+      await readFile(
+        join(snapProject, ".sonder/notes", shoreId + ".json"),
+        "utf8",
+      ),
+    );
+  const snapshotManifests = async () => {
+    const dir = join(snapProject, ".sonder/snapshots");
+    return Promise.all(
+      (await readdir(dir)).map(async (f) => ({
+        folder: f,
+        ...JSON.parse(await readFile(join(dir, f, "snapshot.json"), "utf8")),
+      })),
+    );
+  };
+  run(snapLibrary, "snapshot");
+  assert.equal(await readFile(join(snapProject, "Shore.md"), "utf8"), earlier);
+  let notesNow = await readNotes();
+  assert.equal(notesNow.length, 2);
+  assert.equal(notesNow.find((n) => n.id === "note-a").detached, false);
+  const cut = notesNow.find((n) => n.text === "Cut this?");
+  assert.equal(
+    cut.detached,
+    true,
+    "a note on text the old version lacks is detached",
+  );
+  assert.equal(cut.quote, "late addition", "and keeps its excerpt");
+  let manifests = await snapshotManifests();
+  assert.deepEqual(
+    manifests.map((m) => m.name).sort(),
+    [
+      "Before restoring “Before the big rewrite”",
+      "Before the big rewrite",
+      "Draft one",
+    ],
+    "taking the same snapshot twice keeps one",
+  );
+  const named = manifests.find((m) => m.name === "Before the big rewrite");
+  assert.equal(
+    await readFile(
+      join(snapProject, ".sonder/snapshots", named.folder, "Shore.md"),
+      "utf8",
+    ),
+    earlier,
+  );
+  const backup = manifests.find((m) => m.automatic);
+  assert.equal(
+    await readFile(
+      join(snapProject, ".sonder/snapshots", backup.folder, "Shore.md"),
+      "utf8",
+    ),
+    earlier + " A late addition.",
+  );
+  assert.equal(manifests.find((m) => m.name === "Draft one").scope, "project");
+  run(snapLibrary, "snapshot-reopen", 390);
+  assert.equal(
+    await readFile(join(snapProject, "Shore.md"), "utf8"),
+    earlier + " A late addition.",
+  );
+  notesNow = await readNotes();
+  assert.ok(
+    notesNow.every((n) => !n.detached),
+    "undoing the restore re-attaches the note",
+  );
+  manifests = await snapshotManifests();
+  assert.equal(manifests.length, 4);
+  assert.ok(
+    manifests.some(
+      (m) =>
+        m.automatic && m.name.startsWith("Before restoring the copy saved "),
+    ),
+  );
+  const activityDir = join(snapProject, ".sonder/activity");
+  const events = (
+    await Promise.all(
+      (await readdir(activityDir)).map(async (f) =>
+        JSON.parse(await readFile(join(activityDir, f), "utf8")),
+      ),
+    )
+  ).flat();
+  const restores = events.filter((e) => e.kind === "restore");
+  assert.deepEqual(restores.map((e) => e.net).sort(), [-3, 3]);
+  assert.ok(restores.every((e) => e.typed === 0 && e.typedWords === 0));
   const materialLibrary = join(sandbox, "material");
   await mkdir(materialLibrary);
   run(materialLibrary, "material", 390);

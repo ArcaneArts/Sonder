@@ -23,6 +23,7 @@ import {
   History,
   Timer,
   Focus,
+  X,
 } from "lucide-react";
 import { NameDialog, Sheet } from "./Dialog";
 import {
@@ -53,8 +54,15 @@ export function Manuscript({
   onActivity,
   openSprint,
   focus,
+  reload,
+  status,
+  restoredNotice = "",
 }: {
   draft: Draft;
+  reload?: (message: string) => void;
+  restoredNotice?: string;
+  // The save state, shown under the session line so it stays with the text in every layout.
+  status?: string;
   rename: (name: string) => Promise<void>;
   goal?: React.ReactNode;
   onActivity?: (event: Activity) => void;
@@ -67,6 +75,8 @@ export function Manuscript({
   };
   jump?: { text: string; occurrence?: number; note?: string; nonce: number };
 }) {
+  // A restore's result stays at the top of the chapter until it's dismissed or the chapter changes.
+  const [restoreNote, setRestoreNote] = useState(restoredNotice);
   const [source, setSource] = useState(false),
     [rail, setRail] = useState(false),
     [dialog, setDialog] = useState(""),
@@ -528,7 +538,17 @@ export function Manuscript({
           </button>
         </h1>
         {dialog === "compare" && (
-          <CompareEdits draft={draft} close={() => setDialog("")} />
+          <CompareEdits
+            draft={draft}
+            close={() => setDialog("")}
+            restored={
+              reload &&
+              ((message) => {
+                setDialog("");
+                reload(message);
+              })
+            }
+          />
         )}
         {dialog === "rename" && (
           <NameDialog
@@ -618,6 +638,18 @@ export function Manuscript({
             {source ? <Eye /> : <Code2 />}
           </button>
         </div>
+        {restoreNote && (
+          <p role="status" className="restore-notice">
+            <span>{restoreNote}</span>
+            <button
+              aria-label="Dismiss"
+              title="Dismiss"
+              onClick={() => setRestoreNote("")}
+            >
+              <X size={16} />
+            </button>
+          </p>
+        )}
         {source ? (
           <div className="source-page">
             <div aria-hidden="true" className="source-measure">
@@ -701,6 +733,7 @@ export function Manuscript({
           )}
           {live && goal}
         </footer>
+        {status && <output className="save-state">{status}</output>}
       </div>
       {rail && (
         <>

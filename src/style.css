@@ -311,7 +311,7 @@ blockquote {
 }
 .save-state {
   display: block;
-  margin: 4px 6vw 20px;
+  margin-top: 6px;
   font-size: 12px;
 }
 .note-rail {
@@ -1790,4 +1790,52 @@ blockquote {
   overflow-wrap: anywhere;
   /* Lands above the sticky footer when scrolled into view. */
   scroll-margin-bottom: 96px;
+}
+
+/* Snapshots */
+.view-actions {
+  display: flex;
+  gap: 4px;
+}
+.from-row {
+  display: flex;
+  align-items: end;
+  gap: 8px;
+}
+.from-row label {
+  flex: 1;
+  min-width: 0;
+}
+.dialog .from-row label {
+  margin: 0;
+}
+.from-row button {
+  background: var(--hover);
+  flex: none;
+}
+.snapshot-notice {
+  margin: 14px 0 0;
+  overflow-wrap: anywhere;
+}
+.restore-notice {
+  display: flex;
+  align-items: start;
+  gap: 8px;
+  max-width: var(--writing-width);
+  margin: -6px 0 18px;
+  font-size: 14px;
+  color: var(--muted);
+}
+.restore-notice span {
+  flex: 1;
+  padding-top: 6px;
+  overflow-wrap: anywhere;
+}
+.restore-notice button {
+  flex: none;
+  color: var(--muted);
+  padding: 7px;
+}
+.book-progress .snapshot-line {
+  font-size: 13.5px;
 }

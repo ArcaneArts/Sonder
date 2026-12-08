@@ -52,6 +52,7 @@ function App() {
     [view, setView] = useState<View>("Projects"),
     [jump, setJump] = useState<Jump>(),
     [status, setStatus] = useState(""),
+    [restoredNotice, setRestoredNotice] = useState(""),
     [error, setError] = useState("");
   const prefs = usePreferences();
   const [ready, setReady] = useState(false);
@@ -69,6 +70,8 @@ function App() {
   const showSprint = () => setSprintSheet(true);
   const focus = useFocusMode(view === "Write" && !!draft);
   const [exporting, setExporting] = useState(false);
+  // A restore reopens the same chapter; a new key makes the editor start from the restored text.
+  const [restores, setRestores] = useState(0);
   const theme = prefs.theme.value;
   const current = useRef<Draft | undefined>(undefined),
     request = useRef(0);
@@ -107,6 +110,7 @@ function App() {
     setView("Write");
     surface.element?.scrollTo({ top: 0 });
     setStatus("");
+    setRestoredNotice("");
   }
   async function selectProject(p: Project) {
     const preferred = localStorage.getItem("chapter:" + p.root);
@@ -336,13 +340,25 @@ function App() {
           )}
           {view === "Write" && draft && (
             <Manuscript
-              key={draft.project.root + draft.item.id}
+              key={draft.project.root + draft.item.id + ":" + restores}
               draft={draft}
               rename={renameChapter}
               jump={jump}
               goal={<GoalReadout goals={goals} open={showGoals} />}
               onActivity={goals.add}
               openSprint={showSprint}
+              status={status}
+              restoredNotice={restoredNotice}
+              reload={(message) => {
+                const open = current.current;
+                if (!open) return;
+                void choose(open.project, open.item)
+                  .then(() => {
+                    setRestores((n) => n + 1);
+                    setRestoredNotice(message);
+                  })
+                  .catch((e) => setError(String(e)));
+              }}
               focus={{
                 on: focus.on,
                 toggle: focus.toggle,
@@ -366,6 +382,7 @@ function App() {
               today={goals.today}
               openGoals={showGoals}
               openExport={() => setExporting(true)}
+              flush={() => current.current?.flush() ?? Promise.resolve()}
               povOptions={[
                 ...new Set(
                   Object.values(project.meta.outline)
@@ -392,9 +409,6 @@ function App() {
               <h1>{view === "Projects" ? "Projects" : project?.meta.name}</h1>
               {library}
             </div>
-          )}
-          {view === "Write" && status && (
-            <output className="save-state">{status}</output>
           )}
         </div>
       </section>
